@@ -5,6 +5,19 @@
 	(uuid "f84b1fc2-25f4-482b-b2fe-57382f80fcde")
 	(paper "A4")
 	(lib_symbols)
+	(text "BESTÜCKUNG OE9SAU\n\nC1: Brücke\nC2, C4: 680pF + 150pF = 830pF (2x)\nC3: 1nF + 680pF = 1680pF (1x)\nC5: Brücke\nC6, C8: 330pF (2x)\nC7: 1nF (1x)\nC9, C11: 150pF + 30pF = 180pF (2x)\nC10: 470pF (1x)\nC12, C14: 82pF (2x)\nC13: 270pF (1x)\n\n17 Kondensatoren, 2 Brücken\n0603 / C0G-NP0 / 50V\nKapazitäten parallel bestücken."
+		(exclude_from_sim no)
+		(at 218.44 134.62 0)
+		(effects
+			(font
+				(size 1.778 1.778)
+				(thickness 0.3556)
+				(bold yes)
+			)
+			(justify left)
+		)
+		(uuid "7b8bab49-fd67-4e1a-8efa-8e53b86637dd")
+	)
 	(image
 		(at 149.352 103.124)
 		(scale 2.02456)
