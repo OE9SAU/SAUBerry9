@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=piHPSDR
+Path=/home/pi/pihpsdr
+Exec=/bin/sh -c "timeout 30 sh -c 'until systemctl is-active --quiet radioberry.service && test -c /dev/radioberry; do sleep 1; done' && exec /home/pi/pihpsdr/pihpsdr"
+Terminal=false

@@ -1,0 +1,15 @@
+[Unit]
+Description=Radioberry Console
+After=radioberry.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/rbc_main/Radioberry_Console/Software/Application
+ExecStart=/bin/bash -c 'until test -c /dev/ttyACM0 && ss -H -ltn "sport = :19090" | grep -q .; do sleep 1; done; exec ./rbc_comm'
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
