@@ -101,12 +101,12 @@ const uint8_t HC595_TAKT  = A2;  // SRCLK, Pin 11
 const uint8_t HC595_LATCH = A3;  // RCLK, Pin 12
 
 void tasterAusgaengeAktualisieren() {
-  //const uint8_t ausgabe = (tasterZustand & 0x0F) << 4;  // nur Bank2
+  const uint8_t ausgabe = (tasterZustand & 0x0F) << 4;  // nur Bank2
   //const uint8_t ausgabe = tasterZustand & 0x0F; // nur Bank1
 
   //beide Banke
-  const uint8_t tasterBits = tasterZustand & 0x0F;
-  const uint8_t ausgabe = tasterBits | (tasterBits << 4);
+  //const uint8_t tasterBits = tasterZustand & 0x0F;
+  //const uint8_t ausgabe = tasterBits | (tasterBits << 4);
   
   digitalWrite(HC595_LATCH, LOW);
   digitalWrite(HC595_TAKT, LOW);
