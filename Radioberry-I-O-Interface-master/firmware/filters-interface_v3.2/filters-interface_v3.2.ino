@@ -1,3 +1,5 @@
+// SAUBerry9 by OE9SAU
+//
 // v2.01
 // Angepasst für SDR-PRE-AMP an den BPF-Ausgängen.
 // PTT schaltet D7 sofort und D6 nach PA_DELAY_MS.
