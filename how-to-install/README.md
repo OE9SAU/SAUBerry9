@@ -11,7 +11,7 @@
 | Desktop-Symbol | `pihpsdr.desktop` aus dem piHPSDR-Installationsskript | Zum manuellen Start vorgesehen |
 | Discovery | Nur **Protocol 1**, **Auto start if only one device**, **Radio IP Addr** leer | Genau ein Eintrag auf `wlan0`, Radioberry startete direkt |
 | CAT / RIGCTL | TCP-Port `19090` | Console konnte verbinden |
-| Radioberry Console | Zielversion **OE9SAU v2.4.2**. Der bisherige Dienst startet `rbc_comm` als Benutzer `pi` mit Pico an `/dev/ttyACM0`. | Autostart auf der früheren Installation bestätigt. Der Bezugslink für v2.4.2 folgt. |
+| Radioberry Console | [OE9SAU v2.4.2](../Radioberry_Console/Software/Application_v2.4.2) mit Pico an `/dev/ttyACM0` | Der Dienst startet `rbc_comm` als Benutzer `pi`, sobald Pico und CAT-Port bereit sind. |
 | Ausschalten | GPIO14 schaltet direkt aus, GPIO15 löst den Latch, HDMI-Textkonsole mit 5 Sekunden Pause | Einstellungen und Installer erstellt |
 
 Der damalige Kernel war `6.12.119+rpt-rpi-v8`. Bei einer neuen Installation müssen die Header zum **aktuell laufenden** Kernel passen. **piHPSDR Rel-2.3** und **Console OE9SAU v2.4.2** sind die Versionsnummern unterschiedlicher Programme.
@@ -132,28 +132,54 @@ Referenzen: [piHPSDR-Build mit GPIO=OFF](https://ncanet.co.uk/projects/radioberr
 
 ## 4. Console OE9SAU v2.4.2 aus Git installieren und als Dienst starten
 
-**Die Erstinstallation von OE9SAU v2.4.2 braucht noch den passenden Quellstand.** Der [Commit mit dem Titel `rbc_v2.4.2`](https://github.com/OE9SAU/SAUBerry9/commit/80833c76d7737e4b950987978da4b431d518c9ca) fügt den Ordner `Application_v2.3` hinzu. Die dortige [Versionskennung in `rbc_comm.c`](https://github.com/OE9SAU/SAUBerry9/blob/80833c76d7737e4b950987978da4b431d518c9ca/Radioberry_Console/Software/Application_v2.3/rbc_comm.c#L28) lautet `2.3`. Die Clone- und Build-Befehle für v2.4.2 werden beim dazugehörigen Quellstand ergänzt.
-
-[rbc-comm.service](rbc-comm.service) enthält die auf der früheren Installation bestätigte Autostart-Konfiguration. Nach dem Build von v2.4.2 prüfen, in welchem Ordner das ausführbare `rbc_comm` liegt, und den `WorkingDirectory` bei Bedarf in der Dienstdatei anpassen.
+Der [Quellcode von OE9SAU v2.4.2](../Radioberry_Console/Software/Application_v2.4.2/rbc_comm.c#L41) liegt in `Application_v2.4.2`. Für die Erstinstallation als Benutzer `pi` den Checkout aus [Installationsdateien aus Git holen](#installationsdateien-aus-git-holen) verwenden. Der folgende Block ergänzt den Quellordner bei einem Sparse-Checkout und funktioniert auch mit einem vollständigen Checkout.
 
 ```bash
-clear
-sudo install -m 644 "$HOME/SAUBerry9/how-to-install/rbc-comm.service" /etc/systemd/system/rbc-comm.service
-sudo nano /etc/systemd/system/rbc-comm.service
+cd "$HOME/SAUBerry9" &&
+(
+  set -e
+  src=Radioberry_Console/Software/Application_v2.4.2
+  if [ "$(git config --bool core.sparseCheckout)" = true ]; then
+    git sparse-checkout add "$src"
+  fi
+  cd "$src"
+  make -B
+  ./rbc_comm -v
+)
 ```
 
-Aktivieren:
+Erst fortfahren, wenn `rbc_comm Version 2.4.2 by OE9SAU` erscheint. Für den RF-Abgleich zwischen Touch und Encoder gibt es die [piHPSDR-Korrektur mit Sicherung und Neukompilierung](piHPSDR/README.md).
+
+Die [Dienstvorlage](rbc-comm.service) verwendet noch den früheren Programmpfad. Der folgende Block setzt beim Installieren das Arbeitsverzeichnis auf den gerade gebauten Stand und sichert eine vorhandene Dienstdatei.
 
 ```bash
-clear
-sudo systemctl daemon-reload &&
-sudo systemctl enable --now rbc-comm.service &&
-systemctl status rbc-comm.service --no-pager -l
+(
+  set -e
+  cd /home/pi/SAUBerry9
+  app="$PWD/Radioberry_Console/Software/Application_v2.4.2"
+  "$app/rbc_comm" -v | grep -F 'Version 2.4.2 by OE9SAU'
+  unit=/etc/systemd/system/rbc-comm.service
+  if [ -f "$unit" ]; then
+    sudo cp -a "$unit" "$unit.bak_$(date +%Y%m%d_%H%M%S)"
+  fi
+  tmp=$(mktemp)
+  trap 'rm -f "$tmp"' EXIT
+  sed "s|^WorkingDirectory=.*|WorkingDirectory=$app|" how-to-install/rbc-comm.service > "$tmp"
+  sudo install -m 644 "$tmp" "$unit"
+  sudo systemctl daemon-reload
+  sudo systemctl enable rbc-comm.service
+  sudo systemctl restart rbc-comm.service
+  systemctl status rbc-comm.service --no-pager -l
+)
 ```
 
 Beim Warten ist die Shell der Hauptprozess. Sobald Pico und CAT-Port bereit sind, übernimmt `rbc_comm`. Im Journal prüfen, ob der erwartete Build **2.4.2** startet.
 
-## 5. GPIO-Ausschalter, Latch und sichtbare Bootmeldungen
+## 5. Bluetooth abschalten, GPIO-Ausschalter, Latch und sichtbare Bootmeldungen
+
+**Vorher Bluetooth-Tastatur und -Maus durch USB-Geräte ersetzen oder per SSH arbeiten.** Der Installer stoppt und maskiert `bluetooth.service` und `hciuart.service` sofort. Das Overlay `disable-bt` deaktiviert beim Neustart den integrierten Bluetooth-Adapter des Pi 4. WLAN bleibt aktiv. Die Dienstsperre betrifft auch USB-Bluetooth-Adapter.
+
+GPIO14 und GPIO15 werden für Taster und Latch benötigt. Bei aktivierter serieller Konsole oder UART zuerst über `sudo raspi-config` unter **Interface Options → Serial Port** beide Fragen mit **No** beantworten. Vorher die Bootdateien sichern. Der Installer protokolliert den bisherigen Dienstestatus unter `/root/bluetooth-*`.
 
 Der Installer [install-radioberry-shutdown.sh](install-radioberry-shutdown.sh) richtet diese Einstellungen mit Sicherungen ein. Erst wenn die Verdrahtung der bisherigen Console entspricht, den Installer auf der neuen Installation ausführen.
 
@@ -170,9 +196,11 @@ sudo bash "$HOME/SAUBerry9/how-to-install/install-radioberry-shutdown.sh" --user
 | Boot-/Shutdown-Konsole | `console=tty1 plymouth.enable=0 ignore_loglevel systemd.show_status=1`, `quiet` und `splash` entfernt |
 | Pause | 5 Sekunden am Ende des Ausschaltens vor der Stromtrennung |
 
-Die GPIO-Zeilen in `/boot/firmware/config.txt`:
+Die Bluetooth- und GPIO-Zeilen in `/boot/firmware/config.txt`:
 
 ```ini
+dtoverlay=disable-bt
+enable_uart=0
 dtoverlay=gpio-shutdown,gpio_pin=14,active_low=1,gpio_pull=up
 gpio=15=op,dl
 dtoverlay=gpio-poweroff,gpiopin=15
@@ -181,6 +209,15 @@ dtoverlay=gpio-poweroff,gpiopin=15
 Danach einmal neu starten. Den Ausschalter erst testen, wenn der Pi vollständig gebootet hat. Das HDMI-Bild bleibt bis zum endgültigen Abschalten abhängig vom Display verfügbar.
 
 ## 6. Neue Installation prüfen
+
+Nach dem Neustart sollten beide Dienste jeweils `masked` und `inactive` melden. Ohne externen Bluetooth-Adapter sollte kein HCI-Gerät erscheinen.
+
+```bash
+systemctl is-enabled bluetooth.service hciuart.service
+systemctl is-active bluetooth.service hciuart.service
+ls -d /sys/class/bluetooth/hci* 2>/dev/null || echo "Kein Bluetooth-Adapter erkannt"
+```
+
 
 Dieser Block liest den aktuellen Stand. Er ändert keine Einstellungen:
 
@@ -206,3 +243,9 @@ journalctl -b -u rbc-comm.service -n 12 --no-pager
 ```
 
 Nach einem Kaltstart sollten piHPSDR und die Console automatisch laufen. Am Gerät prüfen, ob genau eine Radioberry gefunden wird und die Tasten und Drehgeber reagieren.
+
+## Änderungsindex
+
+15.12.2026 | OE9SAU | Bluetooth-Dienste und integrierten Adapter abschalten, GPIO14/15 für die Console freihalten.
+
+15.12.2026 | OE9SAU | Erstinstallation, Versionsprüfung und Dienstpfad für RBC 2.4.2 ergänzt.

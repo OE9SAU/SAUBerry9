@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 15.12.2026 | OE9SAU | Bluetooth und UART auf GPIO14/15 deaktivieren
 set -euo pipefail
 
 exec python3 - "$@" <<'PY'
@@ -8,6 +9,7 @@ import pwd
 import re
 import shutil
 import stat
+import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -16,6 +18,8 @@ from pathlib import Path
 START = "# BEGIN Radioberry GPIO shutdown"
 END = "# END Radioberry GPIO shutdown"
 GPIO_LINES = [
+    "dtoverlay=disable-bt",
+    "enable_uart=0",
     "dtoverlay=gpio-shutdown,gpio_pin=14,active_low=1,gpio_pull=up",
     "gpio=15=op,dl",
     "dtoverlay=gpio-poweroff,gpiopin=15",
@@ -37,6 +41,8 @@ def boot_config(original):
     kept = []
     for line in lines:
         directive = re.sub(r"\s+", "", line.partition("#")[0])
+        if directive.split(",")[0] in ("dtoverlay=miniuart-bt", "dtoverlay=pi3-miniuart-bt", "dtoverlay=uart0") or directive == "enable_uart=1":
+            raise ValueError("UART-Konflikt. GPIO14/15 müssen für den Ausschalter frei sein.")
         if directive in OLD_LINES:
             continue
         if directive.startswith("dtoverlay=gpio-poweroff"):
@@ -51,6 +57,8 @@ def boot_cmdline(original):
     lines = original.strip().splitlines()
     if len(lines) != 1:
         raise ValueError("cmdline.txt muss genau eine Zeile mit Boot-Parametern enthalten.")
+    if any(arg.split(",")[0] in ("console=serial0", "console=ttyAMA0", "console=ttyS0") for arg in lines[0].split()):
+        raise ValueError("Serielle Konsole zuerst über raspi-config deaktivieren.")
     replaced = {"quiet", "splash", "plymouth.enable", "ignore_loglevel", "loglevel", "systemd.show_status"}
     args = [arg for arg in lines[0].split() if arg.partition("=")[0] not in replaced]
     if "console=tty1" not in args:
@@ -126,8 +134,24 @@ def apply(path, content, owner, mode, boot_file=False):
     print(f"Eingerichtet: {path}")
 
 
+def disable_bluetooth():
+    units = ("bluetooth.service", "hciuart.service")
+    states = []
+    for unit in units:
+        state = subprocess.run(["systemctl", "is-enabled", unit], capture_output=True, text=True)
+        active = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True)
+        states.append(f"{unit} {state.stdout.strip() or 'unknown'} {active.stdout.strip() or 'unknown'}")
+    with tempfile.NamedTemporaryFile(mode="w", dir="/root", prefix=datetime.now().strftime("bluetooth-%Y%m%d-%H%M%S-"), delete=False) as out:
+        print(*states, sep="\n", file=out)
+        print(f"Bluetooth-Dienstestatus gesichert in {out.name}")
+    for unit in units:
+        if subprocess.check_output(["systemctl", "show", "-p", "LoadState", "--value", unit], text=True).strip() == "loaded":
+            subprocess.run(["systemctl", "disable", "--now", unit], check=True)
+        subprocess.run(["systemctl", "mask", unit], check=True)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="GPIO-Ausschalten und Bootmeldungen für den Radioberry-Pi.")
+    parser = argparse.ArgumentParser(description="Bluetooth abschalten, GPIO-Ausschalten und Bootmeldungen für den Radioberry-Pi.")
     parser.add_argument("--delay", type=int, default=5, choices=range(1, 61), metavar="SEKUNDEN",
                         help="Pause am Ende des Ausschaltens, 1 bis 60 Sekunden (Standard: 5)")
     parser.add_argument("--user", default=os.environ.get("SUDO_USER"), help="Labwc-Benutzer (Standard: sudo-Aufrufer)")
@@ -161,6 +185,8 @@ def main():
             raise ValueError(f"{earlier_hook} existiert bereits und wurde nicht als bisherige HDMI-Pause erkannt.")
 
     # Alle Eingaben prüfen, bevor eine Datei geschrieben wird.
+    if not (boot / "overlays/disable-bt.dtbo").is_file():
+        raise ValueError("Das Boot-Overlay disable-bt.dtbo fehlt.")
     config_text = boot_config(config.read_text())
     cmdline_text = boot_cmdline(cmdline.read_text())
     try:
@@ -176,12 +202,13 @@ def main():
     apply(hook, shutdown_hook(args.delay), (0, 0), 0o755)
     apply(cmdline, cmdline_text, None, None, boot_file=True)
     apply(config, config_text, None, None, boot_file=True)
+    disable_bluetooth()
     print(f"Fertig. Ausschaltpause: {args.delay} Sekunden. Einmal mit sudo reboot neu starten.")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, KeyError, ValueError) as error:
+    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Installation abgebrochen: {error}")
 PY
