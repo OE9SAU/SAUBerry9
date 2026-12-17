@@ -1,0 +1,1717 @@
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE  1
+
+
+LOC    OBJECT CODE    LINE  SOURCE TEXT
+  VALUE
+
+                      00001         processor p18f26k22
+                      00002         #include <p18f26k22.inc>
+                      00001         LIST
+                      00002 
+                      00003 ;==========================================================================
+                      00004 ; Build date : Oct 21 2015
+                      00005 ;  MPASM PIC18F26K22 processor include
+                      00006 ; 
+                      00007 ;  (c) Copyright 1999-2015 Microchip Technology, All rights reserved
+                      00008 ;==========================================================================
+                      00009 
+                      02668         LIST
+                      00003         CONFIG FOSC=INTIO67, WDTEN=OFF, LVP=ON, PBADEN=OFF
+                      00004         CONFIG MCLRE=INTMCLR, XINST=OFF, BOREN=OFF
+                      00005         CONFIG FCMEN=OFF, IESO=OFF, DEBUG=OFF
+                      00006 ; Standalone test: no RF or relay switching. GPASM absolute mode.
+                      00007 ; RB0 active low, RB1 SCL2, RB2 SDA2. Single-byte register reads.
+                      00008         cblock 0x20
+  00000020            00009 regptr
+  00000021            00010 rxbyte
+  00000022            00011 reply
+  00000023            00012 state
+  00000024            00013 expectreg
+                      00014         endc
+000000                00015         org 0x0000
+000000 EF0D F000      00016         goto init
+000008                00017         org 0x0008
+000008 0010           00018         retfie
+000018                00019         org 0x0018
+000018 0010           00020         retfie
+00001A                00021 init:
+00001A 6AF2           00022         clrf INTCON,ACCESS
+00001C 0E70           00023         movlw 0x70
+00001E 6ED3           00024         movwf OSCCON,ACCESS
+000020 6A9B           00025         clrf OSCTUNE,ACCESS
+000022 010F           00026         banksel ANSELA
+000024 6B38           00027         clrf ANSELA,BANKED
+000026 6B39           00028         clrf ANSELB,BANKED
+000028 6B3A           00029         clrf ANSELC,BANKED
+00002A 6A89           00030         clrf LATA,ACCESS
+00002C 6A8A           00031         clrf LATB,ACCESS
+00002E 6A8B           00032         clrf LATC,ACCESS
+000030 0E03           00033         movlw 0x03
+000032 6E92           00034         movwf TRISA,ACCESS
+000034 0E07           00035         movlw 0x07
+000036 6E93           00036         movwf TRISB,ACCESS
+000038 6A94           00037         clrf TRISC,ACCESS
+00003A 6A20           00038         clrf regptr,ACCESS
+00003C 6A23           00039         clrf state,ACCESS
+00003E 6A24           00040         clrf expectreg,ACCESS
+000040 010F           00041         banksel SSP2CON1
+000042 6B6C           00042         clrf SSP2CON1,BANKED
+000044 0E01           00043         movlw 0x01 ; SEN: receive clock stretching
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE  2
+
+
+LOC    OBJECT CODE    LINE  SOURCE TEXT
+  VALUE
+
+000046 6F6B           00044         movwf SSP2CON2,BANKED
+000048 6B69           00045         clrf SSP2CON3,BANKED
+00004A 6B6D           00046         clrf SSP2STAT,BANKED
+00004C 0E60           00047         movlw 0x60 ; 7-bit address 0x30
+00004E 6F6E           00048         movwf SSP2ADD,BANKED
+000050 0EFE           00049         movlw 0xFE
+000052 6F6A           00050         movwf SSP2MSK,BANKED
+000054 010F           00051         banksel PIR3
+000056 9FA4           00052         bcf PIR3,SSP2IF,BANKED
+000058 010F           00053         banksel SSP2CON1
+00005A 0E36           00054         movlw 0x36 ; SSPEN, CKP, 7-bit slave
+00005C 6F6C           00055         movwf SSP2CON1,BANKED
+00005E                00056 poll:
+00005E 010F           00057         banksel PIR3
+000060 AFA4           00058         btfss PIR3,SSP2IF,BANKED
+000062 D7FD           00059         bra poll
+000064 9FA4           00060         bcf PIR3,SSP2IF,BANKED
+000066 010F           00061         banksel SSP2CON1
+000068 BD6C           00062         btfsc SSP2CON1,SSPOV,BANKED
+00006A D021           00063         bra recover
+00006C BF6C           00064         btfsc SSP2CON1,WCOL,BANKED
+00006E D01F           00065         bra recover
+000070 B56D           00066         btfsc SSP2STAT,R_W,BANKED
+000072 D015           00067         bra read_event
+000074 A16D           00068         btfss SSP2STAT,BF,BANKED
+000076 D01E           00069         bra release
+000078 516F           00070         movf SSP2BUF,W,BANKED
+00007A 6E21           00071         movwf rxbyte,ACCESS
+00007C AB6D           00072         btfss SSP2STAT,D_A,BANKED
+00007E D009           00073         bra write_address
+000080 B024           00074         btfsc expectreg,0,ACCESS
+000082 D009           00075         bra select_reg
+000084 5020           00076         movf regptr,W,ACCESS
+000086 0A10           00077         xorlw 0x10
+000088 E115           00078         bnz release
+00008A 5021           00079         movf rxbyte,W,ACCESS
+00008C 0B01           00080         andlw 0x01
+00008E 6E23           00081         movwf state,ACCESS
+000090 D011           00082         bra release
+000092                00083 write_address:
+000092 8024           00084         bsf expectreg,0,ACCESS
+000094 D00F           00085         bra release
+000096                00086 select_reg:
+000096 C021 F020      00087         movff rxbyte,regptr
+00009A 9024           00088         bcf expectreg,0,ACCESS
+00009C D00B           00089         bra release
+00009E                00090 read_event:
+00009E BB6D           00091         btfsc SSP2STAT,D_A,BANKED
+0000A0 D009           00092         bra release ; master ends single-byte read with NACK
+0000A2 516F           00093         movf SSP2BUF,W,BANKED ; discard address
+0000A4 EC5C F000      00094         call get_register
+0000A8 010F           00095         banksel SSP2BUF
+0000AA 6F6F           00096         movwf SSP2BUF,BANKED
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE  3
+
+
+LOC    OBJECT CODE    LINE  SOURCE TEXT
+  VALUE
+
+0000AC D003           00097         bra release
+0000AE                00098 recover:
+0000AE 516F           00099         movf SSP2BUF,W,BANKED
+0000B0 9D6C           00100         bcf SSP2CON1,SSPOV,BANKED
+0000B2 9F6C           00101         bcf SSP2CON1,WCOL,BANKED
+0000B4                00102 release:
+0000B4 896C           00103         bsf SSP2CON1,CKP,BANKED
+0000B6 D7D3           00104         bra poll
+0000B8                00105 get_register:
+0000B8 5020           00106         movf regptr,W,ACCESS
+0000BA E00C           00107         bz version
+0000BC 0A01           00108         xorlw 0x01
+0000BE E00B           00109         bz button
+0000C0 5020           00110         movf regptr,W,ACCESS
+0000C2 0A02           00111         xorlw 0x02
+0000C4 E00B           00112         bz status_reg
+0000C6 5020           00113         movf regptr,W,ACCESS
+0000C8 0A03           00114         xorlw 0x03
+0000CA E00A           00115         bz swr_reg
+0000CC 5020           00116         movf regptr,W,ACCESS
+0000CE 0A04           00117         xorlw 0x04
+0000D0 E008           00118         bz power_reg
+0000D2 0CFF           00119         retlw 0xFF
+0000D4 0C01           00120 version: retlw 1
+0000D6                00121 button:
+0000D6 A081           00122         btfss PORTB,0,ACCESS
+0000D8 0C01           00123         retlw 1
+0000DA 0C00           00124         retlw 0
+0000DC                00125 status_reg:
+0000DC 5023           00126         movf state,W,ACCESS
+0000DE 0012           00127         return
+0000E0 0C96           00128 swr_reg: retlw .150 ; simulated SWR x100
+0000E2 0C32           00129 power_reg: retlw .50 ; simulated watts x10
+                      00130         end
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE  4
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+A                                 CONSTANT      00000000              0
+ABDEN                             CONSTANT      00000000              0
+ABDOVF                            CONSTANT      00000007              7
+ACCESS                            CONSTANT      00000000              0
+ACKDT                             CONSTANT      00000005              5
+ACKEN                             CONSTANT      00000004              4
+ACKSTAT                           CONSTANT      00000006              6
+ACKTIM                            CONSTANT      00000007              7
+ACQT0                             CONSTANT      00000003              3
+ACQT1                             CONSTANT      00000004              4
+ACQT2                             CONSTANT      00000005              5
+ADCMD                             CONSTANT      00000000              0
+ADCON0                            CONSTANT      00000FC2           4034
+ADCON1                            CONSTANT      00000FC1           4033
+ADCON2                            CONSTANT      00000FC0           4032
+ADCS0                             CONSTANT      00000000              0
+ADCS1                             CONSTANT      00000001              1
+ADCS2                             CONSTANT      00000002              2
+ADDEN                             CONSTANT      00000003              3
+ADDEN1                            CONSTANT      00000003              3
+ADDEN2                            CONSTANT      00000003              3
+ADEN                              CONSTANT      00000003              3
+ADFM                              CONSTANT      00000007              7
+ADIE                              CONSTANT      00000006              6
+ADIF                              CONSTANT      00000006              6
+ADIP                              CONSTANT      00000006              6
+ADON                              CONSTANT      00000000              0
+ADRES                             CONSTANT      00000FC3           4035
+ADRESH                            CONSTANT      00000FC4           4036
+ADRESL                            CONSTANT      00000FC3           4035
+AHEN                              CONSTANT      00000001              1
+AN0                               CONSTANT      00000000              0
+AN1                               CONSTANT      00000001              1
+AN2                               CONSTANT      00000002              2
+AN3                               CONSTANT      00000003              3
+AN4                               CONSTANT      00000005              5
+AN8                               CONSTANT      00000002              2
+AN9                               CONSTANT      00000003              3
+AN10                              CONSTANT      00000001              1
+AN11                              CONSTANT      00000004              4
+AN12                              CONSTANT      00000000              0
+AN13                              CONSTANT      00000005              5
+AN14                              CONSTANT      00000002              2
+AN15                              CONSTANT      00000003              3
+AN16                              CONSTANT      00000004              4
+AN17                              CONSTANT      00000005              5
+AN18                              CONSTANT      00000006              6
+AN19                              CONSTANT      00000007              7
+ANSA0                             CONSTANT      00000000              0
+ANSA1                             CONSTANT      00000001              1
+ANSA2                             CONSTANT      00000002              2
+ANSA3                             CONSTANT      00000003              3
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE  5
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+ANSA5                             CONSTANT      00000005              5
+ANSB0                             CONSTANT      00000000              0
+ANSB1                             CONSTANT      00000001              1
+ANSB2                             CONSTANT      00000002              2
+ANSB3                             CONSTANT      00000003              3
+ANSB4                             CONSTANT      00000004              4
+ANSB5                             CONSTANT      00000005              5
+ANSC2                             CONSTANT      00000002              2
+ANSC3                             CONSTANT      00000003              3
+ANSC4                             CONSTANT      00000004              4
+ANSC5                             CONSTANT      00000005              5
+ANSC6                             CONSTANT      00000006              6
+ANSC7                             CONSTANT      00000007              7
+ANSELA                            CONSTANT      00000F38           3896
+ANSELB                            CONSTANT      00000F39           3897
+ANSELC                            CONSTANT      00000F3A           3898
+BANKED                            CONSTANT      00000001              1
+BAUD1CON                          CONSTANT      00000FB8           4024
+BAUD2CON                          CONSTANT      00000F70           3952
+BAUDCON                           CONSTANT      00000FB8           4024
+BAUDCON1                          CONSTANT      00000FB8           4024
+BAUDCON2                          CONSTANT      00000F70           3952
+BAUDCTL                           CONSTANT      00000FB8           4024
+BCL1IE                            CONSTANT      00000003              3
+BCL1IF                            CONSTANT      00000003              3
+BCL1IP                            CONSTANT      00000003              3
+BCL2IE                            CONSTANT      00000006              6
+BCL2IF                            CONSTANT      00000006              6
+BCL2IP                            CONSTANT      00000006              6
+BCLIE                             CONSTANT      00000003              3
+BCLIF                             CONSTANT      00000003              3
+BCLIP                             CONSTANT      00000003              3
+BF                                CONSTANT      00000000              0
+BGST                              CONSTANT      00000005              5
+BGVST                             CONSTANT      00000006              6
+BOEN                              CONSTANT      00000004              4
+BOR                               CONSTANT      00000000              0
+BRG16                             CONSTANT      00000003              3
+BRGH                              CONSTANT      00000002              2
+BRGH1                             CONSTANT      00000002              2
+BRGH2                             CONSTANT      00000002              2
+BSR                               CONSTANT      00000FE0           4064
+C                                 CONSTANT      00000000              0
+C1CH0                             CONSTANT      00000000              0
+C1CH1                             CONSTANT      00000001              1
+C1HYS                             CONSTANT      00000003              3
+C1IE                              CONSTANT      00000006              6
+C1IF                              CONSTANT      00000006              6
+C1INP                             CONSTANT      00000003              3
+C1IP                              CONSTANT      00000006              6
+C1OE                              CONSTANT      00000005              5
+C1ON                              CONSTANT      00000007              7
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE  6
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+C1OUT_CM1CON                      CONSTANT      00000006              6
+C1OUT_CM1CON0                     CONSTANT      00000006              6
+C1OUT_PORTA                       CONSTANT      00000004              4
+C1POL                             CONSTANT      00000004              4
+C1R                               CONSTANT      00000002              2
+C1RSEL                            CONSTANT      00000005              5
+C1SP                              CONSTANT      00000003              3
+C1SYNC                            CONSTANT      00000001              1
+C1TSEL0                           CONSTANT      00000000              0
+C1TSEL1                           CONSTANT      00000001              1
+C2CH0                             CONSTANT      00000000              0
+C2CH1                             CONSTANT      00000001              1
+C2HYS                             CONSTANT      00000002              2
+C2IE                              CONSTANT      00000005              5
+C2IF                              CONSTANT      00000005              5
+C2INP                             CONSTANT      00000002              2
+C2IP                              CONSTANT      00000005              5
+C2OE                              CONSTANT      00000005              5
+C2ON                              CONSTANT      00000007              7
+C2OUT_CM2CON                      CONSTANT      00000006              6
+C2OUT_CM2CON0                     CONSTANT      00000006              6
+C2OUT_PORTA                       CONSTANT      00000005              5
+C2POL                             CONSTANT      00000004              4
+C2R                               CONSTANT      00000002              2
+C2RSEL                            CONSTANT      00000004              4
+C2SP                              CONSTANT      00000003              3
+C2SYNC                            CONSTANT      00000000              0
+C2TSEL0                           CONSTANT      00000003              3
+C2TSEL1                           CONSTANT      00000004              4
+C3TSEL0                           CONSTANT      00000006              6
+C3TSEL1                           CONSTANT      00000007              7
+C4TSEL0                           CONSTANT      00000000              0
+C4TSEL1                           CONSTANT      00000001              1
+C5TSEL0                           CONSTANT      00000002              2
+C5TSEL1                           CONSTANT      00000003              3
+C12IN0M                           CONSTANT      00000000              0
+C12IN0N                           CONSTANT      00000000              0
+C12IN1M                           CONSTANT      00000001              1
+C12IN1N                           CONSTANT      00000001              1
+C12IN2M                           CONSTANT      00000003              3
+C12IN2N                           CONSTANT      00000003              3
+C12IN3M                           CONSTANT      00000001              1
+C12IN3N                           CONSTANT      00000001              1
+CCP1                              CONSTANT      00000002              2
+CCP1AS0                           CONSTANT      00000004              4
+CCP1AS1                           CONSTANT      00000005              5
+CCP1AS2                           CONSTANT      00000006              6
+CCP1ASE                           CONSTANT      00000007              7
+CCP1CON                           CONSTANT      00000FBD           4029
+CCP1IE                            CONSTANT      00000002              2
+CCP1IF                            CONSTANT      00000002              2
+CCP1IP                            CONSTANT      00000002              2
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE  7
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+CCP1M0                            CONSTANT      00000000              0
+CCP1M1                            CONSTANT      00000001              1
+CCP1M2                            CONSTANT      00000002              2
+CCP1M3                            CONSTANT      00000003              3
+CCP1MD                            CONSTANT      00000000              0
+CCP2AS                            CONSTANT      00000F64           3940
+CCP2AS0                           CONSTANT      00000004              4
+CCP2AS1                           CONSTANT      00000005              5
+CCP2AS2                           CONSTANT      00000006              6
+CCP2ASE                           CONSTANT      00000007              7
+CCP2CON                           CONSTANT      00000F66           3942
+CCP2IE                            CONSTANT      00000000              0
+CCP2IF                            CONSTANT      00000000              0
+CCP2IP                            CONSTANT      00000000              0
+CCP2M0                            CONSTANT      00000000              0
+CCP2M1                            CONSTANT      00000001              1
+CCP2M2                            CONSTANT      00000002              2
+CCP2M3                            CONSTANT      00000003              3
+CCP2MD                            CONSTANT      00000001              1
+CCP2_PORTB                        CONSTANT      00000003              3
+CCP2_PORTC                        CONSTANT      00000001              1
+CCP3AS                            CONSTANT      00000F5B           3931
+CCP3AS0                           CONSTANT      00000004              4
+CCP3AS1                           CONSTANT      00000005              5
+CCP3AS2                           CONSTANT      00000006              6
+CCP3ASE                           CONSTANT      00000007              7
+CCP3CON                           CONSTANT      00000F5D           3933
+CCP3IE                            CONSTANT      00000000              0
+CCP3IF                            CONSTANT      00000000              0
+CCP3IP                            CONSTANT      00000000              0
+CCP3M0                            CONSTANT      00000000              0
+CCP3M1                            CONSTANT      00000001              1
+CCP3M2                            CONSTANT      00000002              2
+CCP3M3                            CONSTANT      00000003              3
+CCP3MD                            CONSTANT      00000002              2
+CCP3_PORTB                        CONSTANT      00000005              5
+CCP3_PORTC                        CONSTANT      00000006              6
+CCP4                              CONSTANT      00000000              0
+CCP4CON                           CONSTANT      00000F57           3927
+CCP4IE                            CONSTANT      00000001              1
+CCP4IF                            CONSTANT      00000001              1
+CCP4IP                            CONSTANT      00000001              1
+CCP4M0                            CONSTANT      00000000              0
+CCP4M1                            CONSTANT      00000001              1
+CCP4M2                            CONSTANT      00000002              2
+CCP4M3                            CONSTANT      00000003              3
+CCP4MD                            CONSTANT      00000003              3
+CCP5                              CONSTANT      00000004              4
+CCP5CON                           CONSTANT      00000F54           3924
+CCP5IE                            CONSTANT      00000002              2
+CCP5IF                            CONSTANT      00000002              2
+CCP5IP                            CONSTANT      00000002              2
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE  8
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+CCP5M0                            CONSTANT      00000000              0
+CCP5M1                            CONSTANT      00000001              1
+CCP5M2                            CONSTANT      00000002              2
+CCP5M3                            CONSTANT      00000003              3
+CCP5MD                            CONSTANT      00000004              4
+CCPR1                             CONSTANT      00000FBE           4030
+CCPR1H                            CONSTANT      00000FBF           4031
+CCPR1L                            CONSTANT      00000FBE           4030
+CCPR2                             CONSTANT      00000F67           3943
+CCPR2H                            CONSTANT      00000F68           3944
+CCPR2L                            CONSTANT      00000F67           3943
+CCPR3                             CONSTANT      00000F5E           3934
+CCPR3H                            CONSTANT      00000F5F           3935
+CCPR3L                            CONSTANT      00000F5E           3934
+CCPR4                             CONSTANT      00000F58           3928
+CCPR4H                            CONSTANT      00000F59           3929
+CCPR4L                            CONSTANT      00000F58           3928
+CCPR5                             CONSTANT      00000F55           3925
+CCPR5H                            CONSTANT      00000F56           3926
+CCPR5L                            CONSTANT      00000F55           3925
+CCPTMRS0                          CONSTANT      00000F49           3913
+CCPTMRS1                          CONSTANT      00000F48           3912
+CFGS                              CONSTANT      00000006              6
+CHS0                              CONSTANT      00000002              2
+CHS1                              CONSTANT      00000003              3
+CHS2                              CONSTANT      00000004              4
+CHS3                              CONSTANT      00000005              5
+CHS4                              CONSTANT      00000006              6
+CK                                CONSTANT      00000006              6
+CK1                               CONSTANT      00000006              6
+CK2                               CONSTANT      00000006              6
+CKE                               CONSTANT      00000006              6
+CKP                               CONSTANT      00000004              4
+CKTXP                             CONSTANT      00000004              4
+CM1CON                            CONSTANT      00000F79           3961
+CM1CON0                           CONSTANT      00000F79           3961
+CM2CON                            CONSTANT      00000F78           3960
+CM2CON0                           CONSTANT      00000F78           3960
+CM2CON1                           CONSTANT      00000F77           3959
+CM12CON                           CONSTANT      00000F77           3959
+CMP1MD                            CONSTANT      00000001              1
+CMP2MD                            CONSTANT      00000002              2
+CREN                              CONSTANT      00000004              4
+CREN1                             CONSTANT      00000004              4
+CREN2                             CONSTANT      00000004              4
+CSRC                              CONSTANT      00000007              7
+CSRC1                             CONSTANT      00000007              7
+CSRC2                             CONSTANT      00000007              7
+CTED1                             CONSTANT      00000002              2
+CTED2                             CONSTANT      00000003              3
+CTMUCON0                          CONSTANT      00000F45           3909
+CTMUCON1                          CONSTANT      00000F44           3908
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE  9
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+CTMUCONH                          CONSTANT      00000F45           3909
+CTMUCONL                          CONSTANT      00000F44           3908
+CTMUEN                            CONSTANT      00000007              7
+CTMUICON                          CONSTANT      00000F43           3907
+CTMUICONH                         CONSTANT      00000F43           3907
+CTMUIE                            CONSTANT      00000003              3
+CTMUIF                            CONSTANT      00000003              3
+CTMUIP                            CONSTANT      00000003              3
+CTMUMD                            CONSTANT      00000003              3
+CTMUSIDL                          CONSTANT      00000005              5
+CTPLS                             CONSTANT      00000002              2
+CTTRIG                            CONSTANT      00000000              0
+CVREF                             CONSTANT      00000002              2
+D                                 CONSTANT      00000005              5
+DACCON0                           CONSTANT      00000F41           3905
+DACCON1                           CONSTANT      00000F40           3904
+DACEN                             CONSTANT      00000007              7
+DACLPS                            CONSTANT      00000006              6
+DACNSS                            CONSTANT      00000000              0
+DACOE                             CONSTANT      00000005              5
+DACOUT                            CONSTANT      00000002              2
+DACPSS0                           CONSTANT      00000002              2
+DACPSS1                           CONSTANT      00000003              3
+DACR0                             CONSTANT      00000000              0
+DACR1                             CONSTANT      00000001              1
+DACR2                             CONSTANT      00000002              2
+DACR3                             CONSTANT      00000003              3
+DACR4                             CONSTANT      00000004              4
+DC                                CONSTANT      00000001              1
+DC1B0                             CONSTANT      00000004              4
+DC1B1                             CONSTANT      00000005              5
+DC2B0                             CONSTANT      00000004              4
+DC2B1                             CONSTANT      00000005              5
+DC3B0                             CONSTANT      00000004              4
+DC3B1                             CONSTANT      00000005              5
+DC4B0                             CONSTANT      00000004              4
+DC4B1                             CONSTANT      00000005              5
+DC5B0                             CONSTANT      00000004              4
+DC5B1                             CONSTANT      00000005              5
+DDRA                              DEFINITION                               TRISA
+DDRB                              DEFINITION                               TRISB
+DDRC                              DEFINITION                               TRISC
+DDRD                              DEFINITION                               TRISD
+DDRE                              DEFINITION                               TRISE
+DHEN                              CONSTANT      00000000              0
+DONE                              CONSTANT      00000001              1
+DT1                               CONSTANT      00000007              7
+DT2                               CONSTANT      00000007              7
+DTRXP                             CONSTANT      00000005              5
+D_A                               CONSTANT      00000005              5
+D_NOT_A                           CONSTANT      00000005              5
+ECCP1AS                           CONSTANT      00000FB6           4022
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 10
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+ECCP2AS                           CONSTANT      00000F64           3940
+ECCP3AS                           CONSTANT      00000F5B           3931
+ECCPAS                            CONSTANT      00000FB6           4022
+ECCPAS0                           CONSTANT      00000004              4
+ECCPAS1                           CONSTANT      00000005              5
+ECCPAS2                           CONSTANT      00000006              6
+ECCPASE                           CONSTANT      00000007              7
+EDG1POL                           CONSTANT      00000004              4
+EDG1SEL0                          CONSTANT      00000002              2
+EDG1SEL1                          CONSTANT      00000003              3
+EDG1STAT                          CONSTANT      00000000              0
+EDG2POL                           CONSTANT      00000007              7
+EDG2SEL0                          CONSTANT      00000005              5
+EDG2SEL1                          CONSTANT      00000006              6
+EDG2STAT                          CONSTANT      00000001              1
+EDGEN                             CONSTANT      00000003              3
+EDGSEQEN                          CONSTANT      00000002              2
+EEADR                             CONSTANT      00000FA9           4009
+EEADR0                            CONSTANT      00000000              0
+EEADR1                            CONSTANT      00000001              1
+EEADR2                            CONSTANT      00000002              2
+EEADR3                            CONSTANT      00000003              3
+EEADR4                            CONSTANT      00000004              4
+EEADR5                            CONSTANT      00000005              5
+EEADR6                            CONSTANT      00000006              6
+EEADR7                            CONSTANT      00000007              7
+EEADR8                            CONSTANT      00000000              0
+EEADR9                            CONSTANT      00000001              1
+EEADRH                            CONSTANT      00000FAA           4010
+EECON1                            CONSTANT      00000FA6           4006
+EECON2                            CONSTANT      00000FA7           4007
+EEDATA                            CONSTANT      00000FA8           4008
+EEIE                              CONSTANT      00000004              4
+EEIF                              CONSTANT      00000004              4
+EEIP                              CONSTANT      00000004              4
+EEPGD                             CONSTANT      00000007              7
+FAST                              CONSTANT      00000001              1
+FERR                              CONSTANT      00000002              2
+FERR1                             CONSTANT      00000002              2
+FERR2                             CONSTANT      00000002              2
+FLT0                              CONSTANT      00000000              0
+FREE                              CONSTANT      00000004              4
+FSR0                              CONSTANT      00000000              0
+FSR0H                             CONSTANT      00000FEA           4074
+FSR0L                             CONSTANT      00000FE9           4073
+FSR1                              CONSTANT      00000001              1
+FSR1H                             CONSTANT      00000FE2           4066
+FSR1L                             CONSTANT      00000FE1           4065
+FSR2                              CONSTANT      00000002              2
+FSR2H                             CONSTANT      00000FDA           4058
+FSR2L                             CONSTANT      00000FD9           4057
+FVRCON                            CONSTANT      00000F42           3906
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 11
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+FVREN                             CONSTANT      00000007              7
+FVRS0                             CONSTANT      00000004              4
+FVRS1                             CONSTANT      00000005              5
+FVRST                             CONSTANT      00000006              6
+GCEN                              CONSTANT      00000007              7
+GIE                               CONSTANT      00000007              7
+GIEH                              CONSTANT      00000007              7
+GIEL                              CONSTANT      00000006              6
+GIE_GIEH                          CONSTANT      00000007              7
+GO                                CONSTANT      00000001              1
+GO_DONE                           CONSTANT      00000001              1
+GO_NOT_DONE                       CONSTANT      00000001              1
+HFIOFS                            CONSTANT      00000002              2
+HLVDCON                           CONSTANT      00000F9C           3996
+HLVDEN                            CONSTANT      00000004              4
+HLVDIE                            CONSTANT      00000002              2
+HLVDIF                            CONSTANT      00000002              2
+HLVDIN                            CONSTANT      00000005              5
+HLVDIP                            CONSTANT      00000002              2
+HLVDL0                            CONSTANT      00000000              0
+HLVDL1                            CONSTANT      00000001              1
+HLVDL2                            CONSTANT      00000002              2
+HLVDL3                            CONSTANT      00000003              3
+IDISSEN                           CONSTANT      00000001              1
+IDLEN                             CONSTANT      00000007              7
+INDF0                             CONSTANT      00000FEF           4079
+INDF1                             CONSTANT      00000FE7           4071
+INDF2                             CONSTANT      00000FDF           4063
+INT0                              CONSTANT      00000000              0
+INT0E                             CONSTANT      00000004              4
+INT0F                             CONSTANT      00000001              1
+INT0IE                            CONSTANT      00000004              4
+INT0IF                            CONSTANT      00000001              1
+INT1                              CONSTANT      00000001              1
+INT1E                             CONSTANT      00000003              3
+INT1F                             CONSTANT      00000000              0
+INT1IE                            CONSTANT      00000003              3
+INT1IF                            CONSTANT      00000000              0
+INT1IP                            CONSTANT      00000006              6
+INT1P                             CONSTANT      00000006              6
+INT2                              CONSTANT      00000002              2
+INT2E                             CONSTANT      00000004              4
+INT2F                             CONSTANT      00000001              1
+INT2IE                            CONSTANT      00000004              4
+INT2IF                            CONSTANT      00000001              1
+INT2IP                            CONSTANT      00000007              7
+INT2P                             CONSTANT      00000007              7
+INTCON                            CONSTANT      00000FF2           4082
+INTCON2                           CONSTANT      00000FF1           4081
+INTCON3                           CONSTANT      00000FF0           4080
+INTEDG0                           CONSTANT      00000006              6
+INTEDG1                           CONSTANT      00000005              5
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 12
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+INTEDG2                           CONSTANT      00000004              4
+INTSRC                            CONSTANT      00000007              7
+IOCB                              CONSTANT      00000F62           3938
+IOCB4                             CONSTANT      00000004              4
+IOCB5                             CONSTANT      00000005              5
+IOCB6                             CONSTANT      00000006              6
+IOCB7                             CONSTANT      00000007              7
+IOFS                              CONSTANT      00000002              2
+IPEN                              CONSTANT      00000007              7
+IPR1                              CONSTANT      00000F9F           3999
+IPR2                              CONSTANT      00000FA2           4002
+IPR3                              CONSTANT      00000FA5           4005
+IPR4                              CONSTANT      00000F7C           3964
+IPR5                              CONSTANT      00000F7F           3967
+IRCF0                             CONSTANT      00000004              4
+IRCF1                             CONSTANT      00000005              5
+IRCF2                             CONSTANT      00000006              6
+IRNG0                             CONSTANT      00000000              0
+IRNG1                             CONSTANT      00000001              1
+IRVST                             CONSTANT      00000005              5
+ITRIM0                            CONSTANT      00000002              2
+ITRIM1                            CONSTANT      00000003              3
+ITRIM2                            CONSTANT      00000004              4
+ITRIM3                            CONSTANT      00000005              5
+ITRIM4                            CONSTANT      00000006              6
+ITRIM5                            CONSTANT      00000007              7
+IVRST                             CONSTANT      00000005              5
+KBI0                              CONSTANT      00000004              4
+KBI1                              CONSTANT      00000005              5
+KBI2                              CONSTANT      00000006              6
+KBI3                              CONSTANT      00000007              7
+LATA                              CONSTANT      00000F89           3977
+LATA0                             CONSTANT      00000000              0
+LATA1                             CONSTANT      00000001              1
+LATA2                             CONSTANT      00000002              2
+LATA3                             CONSTANT      00000003              3
+LATA4                             CONSTANT      00000004              4
+LATA5                             CONSTANT      00000005              5
+LATA6                             CONSTANT      00000006              6
+LATA7                             CONSTANT      00000007              7
+LATB                              CONSTANT      00000F8A           3978
+LATB0                             CONSTANT      00000000              0
+LATB1                             CONSTANT      00000001              1
+LATB2                             CONSTANT      00000002              2
+LATB3                             CONSTANT      00000003              3
+LATB4                             CONSTANT      00000004              4
+LATB5                             CONSTANT      00000005              5
+LATB6                             CONSTANT      00000006              6
+LATB7                             CONSTANT      00000007              7
+LATC                              CONSTANT      00000F8B           3979
+LATC0                             CONSTANT      00000000              0
+LATC1                             CONSTANT      00000001              1
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 13
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+LATC2                             CONSTANT      00000002              2
+LATC3                             CONSTANT      00000003              3
+LATC4                             CONSTANT      00000004              4
+LATC5                             CONSTANT      00000005              5
+LATC6                             CONSTANT      00000006              6
+LATC7                             CONSTANT      00000007              7
+LFIOFS                            CONSTANT      00000000              0
+LVDCON                            CONSTANT      00000F9C           3996
+LVDEN                             CONSTANT      00000004              4
+LVDIE                             CONSTANT      00000002              2
+LVDIF                             CONSTANT      00000002              2
+LVDIN                             CONSTANT      00000005              5
+LVDIP                             CONSTANT      00000002              2
+LVDL0                             CONSTANT      00000000              0
+LVDL1                             CONSTANT      00000001              1
+LVDL2                             CONSTANT      00000002              2
+LVDL3                             CONSTANT      00000003              3
+LVV0                              CONSTANT      00000000              0
+LVV1                              CONSTANT      00000001              1
+LVV2                              CONSTANT      00000002              2
+LVV3                              CONSTANT      00000003              3
+MC1OUT                            CONSTANT      00000007              7
+MC2OUT                            CONSTANT      00000006              6
+MCLR                              CONSTANT      00000003              3
+MFIOFS                            CONSTANT      00000001              1
+MFIOSEL                           CONSTANT      00000004              4
+MSK0                              CONSTANT      00000000              0
+MSK1                              CONSTANT      00000001              1
+MSK2                              CONSTANT      00000002              2
+MSK3                              CONSTANT      00000003              3
+MSK4                              CONSTANT      00000004              4
+MSK5                              CONSTANT      00000005              5
+MSK6                              CONSTANT      00000006              6
+MSK7                              CONSTANT      00000007              7
+MSSP1MD                           CONSTANT      00000006              6
+MSSP2MD                           CONSTANT      00000007              7
+N                                 CONSTANT      00000004              4
+NOT_A                             CONSTANT      00000005              5
+NOT_ADDRESS                       CONSTANT      00000005              5
+NOT_BOR                           CONSTANT      00000000              0
+NOT_DONE                          CONSTANT      00000001              1
+NOT_MCLR                          CONSTANT      00000003              3
+NOT_PD                            CONSTANT      00000002              2
+NOT_POR                           CONSTANT      00000001              1
+NOT_RBPU                          CONSTANT      00000007              7
+NOT_RI                            CONSTANT      00000004              4
+NOT_SS                            CONSTANT      00000005              5
+NOT_SS1                           CONSTANT      00000005              5
+NOT_SS2                           CONSTANT      00000000              0
+NOT_T1SYNC                        CONSTANT      00000002              2
+NOT_T3SYNC                        CONSTANT      00000002              2
+NOT_T5SYNC                        CONSTANT      00000002              2
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 14
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+NOT_TO                            CONSTANT      00000003              3
+NOT_W                             CONSTANT      00000002              2
+NOT_WRITE                         CONSTANT      00000002              2
+NVCFG0                            CONSTANT      00000000              0
+NVCFG1                            CONSTANT      00000001              1
+OERR                              CONSTANT      00000001              1
+OERR1                             CONSTANT      00000001              1
+OERR2                             CONSTANT      00000001              1
+OSCCON                            CONSTANT      00000FD3           4051
+OSCCON2                           CONSTANT      00000FD2           4050
+OSCFIE                            CONSTANT      00000007              7
+OSCFIF                            CONSTANT      00000007              7
+OSCFIP                            CONSTANT      00000007              7
+OSCTUNE                           CONSTANT      00000F9B           3995
+OSTS                              CONSTANT      00000003              3
+OV                                CONSTANT      00000003              3
+P                                 CONSTANT      00000004              4
+P1A                               CONSTANT      00000002              2
+P1B                               CONSTANT      00000002              2
+P1C                               CONSTANT      00000001              1
+P1D                               CONSTANT      00000004              4
+P1DC0                             CONSTANT      00000000              0
+P1DC1                             CONSTANT      00000001              1
+P1DC2                             CONSTANT      00000002              2
+P1DC3                             CONSTANT      00000003              3
+P1DC4                             CONSTANT      00000004              4
+P1DC5                             CONSTANT      00000005              5
+P1DC6                             CONSTANT      00000006              6
+P1M0                              CONSTANT      00000006              6
+P1M1                              CONSTANT      00000007              7
+P1RSEN                            CONSTANT      00000007              7
+P1SSAC0                           CONSTANT      00000002              2
+P1SSAC1                           CONSTANT      00000003              3
+P1SSBD0                           CONSTANT      00000000              0
+P1SSBD1                           CONSTANT      00000001              1
+P2A_PORTB                         CONSTANT      00000003              3
+P2A_PORTC                         CONSTANT      00000001              1
+P2B_PORTB                         CONSTANT      00000005              5
+P2B_PORTC                         CONSTANT      00000000              0
+P2DC0                             CONSTANT      00000000              0
+P2DC1                             CONSTANT      00000001              1
+P2DC2                             CONSTANT      00000002              2
+P2DC3                             CONSTANT      00000003              3
+P2DC4                             CONSTANT      00000004              4
+P2DC5                             CONSTANT      00000005              5
+P2DC6                             CONSTANT      00000006              6
+P2M0                              CONSTANT      00000006              6
+P2M1                              CONSTANT      00000007              7
+P2RSEN                            CONSTANT      00000007              7
+P2SSAC0                           CONSTANT      00000002              2
+P2SSAC1                           CONSTANT      00000003              3
+P2SSBD0                           CONSTANT      00000000              0
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 15
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+P2SSBD1                           CONSTANT      00000001              1
+P3A_PORTB                         CONSTANT      00000005              5
+P3A_PORTC                         CONSTANT      00000006              6
+P3B                               CONSTANT      00000007              7
+P3DC0                             CONSTANT      00000000              0
+P3DC1                             CONSTANT      00000001              1
+P3DC2                             CONSTANT      00000002              2
+P3DC3                             CONSTANT      00000003              3
+P3DC4                             CONSTANT      00000004              4
+P3DC5                             CONSTANT      00000005              5
+P3DC6                             CONSTANT      00000006              6
+P3M0                              CONSTANT      00000006              6
+P3M1                              CONSTANT      00000007              7
+P3RSEN                            CONSTANT      00000007              7
+P3SSAC0                           CONSTANT      00000002              2
+P3SSAC1                           CONSTANT      00000003              3
+P3SSBD0                           CONSTANT      00000000              0
+P3SSBD1                           CONSTANT      00000001              1
+PC                                CONSTANT      00000FF9           4089
+PCIE                              CONSTANT      00000006              6
+PCL                               CONSTANT      00000FF9           4089
+PCLATH                            CONSTANT      00000FFA           4090
+PCLATU                            CONSTANT      00000FFB           4091
+PD                                CONSTANT      00000002              2
+PDC0                              CONSTANT      00000000              0
+PDC1                              CONSTANT      00000001              1
+PDC2                              CONSTANT      00000002              2
+PDC3                              CONSTANT      00000003              3
+PDC4                              CONSTANT      00000004              4
+PDC5                              CONSTANT      00000005              5
+PDC6                              CONSTANT      00000006              6
+PEIE                              CONSTANT      00000006              6
+PEIE_GIEL                         CONSTANT      00000006              6
+PEN                               CONSTANT      00000002              2
+PGC                               CONSTANT      00000006              6
+PGD                               CONSTANT      00000007              7
+PIE1                              CONSTANT      00000F9D           3997
+PIE2                              CONSTANT      00000FA0           4000
+PIE3                              CONSTANT      00000FA3           4003
+PIE4                              CONSTANT      00000F7A           3962
+PIE5                              CONSTANT      00000F7D           3965
+PIR1                              CONSTANT      00000F9E           3998
+PIR2                              CONSTANT      00000FA1           4001
+PIR3                              CONSTANT      00000FA4           4004
+PIR4                              CONSTANT      00000F7B           3963
+PIR5                              CONSTANT      00000F7E           3966
+PLLEN                             CONSTANT      00000006              6
+PLLRDY                            CONSTANT      00000007              7
+PLUSW0                            CONSTANT      00000FEB           4075
+PLUSW1                            CONSTANT      00000FE3           4067
+PLUSW2                            CONSTANT      00000FDB           4059
+PMD0                              CONSTANT      00000F3F           3903
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 16
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+PMD1                              CONSTANT      00000F3E           3902
+PMD2                              CONSTANT      00000F3D           3901
+POR                               CONSTANT      00000001              1
+PORTA                             CONSTANT      00000F80           3968
+PORTB                             CONSTANT      00000F81           3969
+PORTC                             CONSTANT      00000F82           3970
+PORTE                             CONSTANT      00000F84           3972
+POSTDEC0                          CONSTANT      00000FED           4077
+POSTDEC1                          CONSTANT      00000FE5           4069
+POSTDEC2                          CONSTANT      00000FDD           4061
+POSTINC0                          CONSTANT      00000FEE           4078
+POSTINC1                          CONSTANT      00000FE6           4070
+POSTINC2                          CONSTANT      00000FDE           4062
+PR2                               CONSTANT      00000FBB           4027
+PR4                               CONSTANT      00000F52           3922
+PR6                               CONSTANT      00000F4B           3915
+PREINC0                           CONSTANT      00000FEC           4076
+PREINC1                           CONSTANT      00000FE4           4068
+PREINC2                           CONSTANT      00000FDC           4060
+PRISD                             CONSTANT      00000002              2
+PROD                              CONSTANT      00000FF3           4083
+PRODH                             CONSTANT      00000FF4           4084
+PRODL                             CONSTANT      00000FF3           4083
+PRSEN                             CONSTANT      00000007              7
+PSA                               CONSTANT      00000003              3
+PSS1AC0                           CONSTANT      00000002              2
+PSS1AC1                           CONSTANT      00000003              3
+PSS1BD0                           CONSTANT      00000000              0
+PSS1BD1                           CONSTANT      00000001              1
+PSS2AC0                           CONSTANT      00000002              2
+PSS2AC1                           CONSTANT      00000003              3
+PSS2BD0                           CONSTANT      00000000              0
+PSS2BD1                           CONSTANT      00000001              1
+PSS3AC0                           CONSTANT      00000002              2
+PSS3AC1                           CONSTANT      00000003              3
+PSS3BD0                           CONSTANT      00000000              0
+PSS3BD1                           CONSTANT      00000001              1
+PSSAC0                            CONSTANT      00000002              2
+PSSAC1                            CONSTANT      00000003              3
+PSSBD0                            CONSTANT      00000000              0
+PSSBD1                            CONSTANT      00000001              1
+PSTR1CON                          CONSTANT      00000FB9           4025
+PSTR2CON                          CONSTANT      00000F63           3939
+PSTR3CON                          CONSTANT      00000F5A           3930
+PSTRCON                           CONSTANT      00000FB9           4025
+PVCFG0                            CONSTANT      00000002              2
+PVCFG1                            CONSTANT      00000003              3
+PWM1CON                           CONSTANT      00000FB7           4023
+PWM2CON                           CONSTANT      00000F65           3941
+PWM3CON                           CONSTANT      00000F5C           3932
+PWMCON                            CONSTANT      00000FB7           4023
+R                                 CONSTANT      00000002              2
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 17
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+RA0                               CONSTANT      00000000              0
+RA1                               CONSTANT      00000001              1
+RA2                               CONSTANT      00000002              2
+RA3                               CONSTANT      00000003              3
+RA4                               CONSTANT      00000004              4
+RA5                               CONSTANT      00000005              5
+RA6                               CONSTANT      00000006              6
+RA7                               CONSTANT      00000007              7
+RB0                               CONSTANT      00000000              0
+RB1                               CONSTANT      00000001              1
+RB2                               CONSTANT      00000002              2
+RB3                               CONSTANT      00000003              3
+RB4                               CONSTANT      00000004              4
+RB5                               CONSTANT      00000005              5
+RB6                               CONSTANT      00000006              6
+RB7                               CONSTANT      00000007              7
+RBIE                              CONSTANT      00000003              3
+RBIF                              CONSTANT      00000000              0
+RBIP                              CONSTANT      00000000              0
+RBPU                              CONSTANT      00000007              7
+RC0                               CONSTANT      00000000              0
+RC1                               CONSTANT      00000001              1
+RC1IE                             CONSTANT      00000005              5
+RC1IF                             CONSTANT      00000005              5
+RC1IP                             CONSTANT      00000005              5
+RC1REG                            CONSTANT      00000FAE           4014
+RC1STA                            CONSTANT      00000FAB           4011
+RC2                               CONSTANT      00000002              2
+RC2IE                             CONSTANT      00000005              5
+RC2IF                             CONSTANT      00000005              5
+RC2IP                             CONSTANT      00000005              5
+RC2REG                            CONSTANT      00000F74           3956
+RC2STA                            CONSTANT      00000F71           3953
+RC3                               CONSTANT      00000003              3
+RC4                               CONSTANT      00000004              4
+RC5                               CONSTANT      00000005              5
+RC6                               CONSTANT      00000006              6
+RC7                               CONSTANT      00000007              7
+RCEN                              CONSTANT      00000003              3
+RCIDL                             CONSTANT      00000006              6
+RCIE                              CONSTANT      00000005              5
+RCIF                              CONSTANT      00000005              5
+RCIP                              CONSTANT      00000005              5
+RCON                              CONSTANT      00000FD0           4048
+RCREG                             CONSTANT      00000FAE           4014
+RCREG1                            CONSTANT      00000FAE           4014
+RCREG2                            CONSTANT      00000F74           3956
+RCSTA                             CONSTANT      00000FAB           4011
+RCSTA1                            CONSTANT      00000FAB           4011
+RCSTA2                            CONSTANT      00000F71           3953
+RD                                CONSTANT      00000000              0
+RD16                              CONSTANT      00000001              1
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 18
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+RE3                               CONSTANT      00000003              3
+RI                                CONSTANT      00000004              4
+RSEN                              CONSTANT      00000001              1
+RX                                CONSTANT      00000007              7
+RX1                               CONSTANT      00000007              7
+RX2                               CONSTANT      00000007              7
+RX9                               CONSTANT      00000006              6
+RX9D                              CONSTANT      00000000              0
+RX9D1                             CONSTANT      00000000              0
+RX9D2                             CONSTANT      00000000              0
+RX91                              CONSTANT      00000006              6
+RX92                              CONSTANT      00000006              6
+R_NOT_W                           CONSTANT      00000002              2
+R_W                               CONSTANT      00000002              2
+S                                 CONSTANT      00000003              3
+SBCDE                             CONSTANT      00000002              2
+SBOREN                            CONSTANT      00000006              6
+SCIE                              CONSTANT      00000005              5
+SCK                               CONSTANT      00000003              3
+SCK1                              CONSTANT      00000003              3
+SCK2                              CONSTANT      00000001              1
+SCKP                              CONSTANT      00000004              4
+SCL                               CONSTANT      00000003              3
+SCL1                              CONSTANT      00000003              3
+SCL2                              CONSTANT      00000001              1
+SCS0                              CONSTANT      00000000              0
+SCS1                              CONSTANT      00000001              1
+SDA                               CONSTANT      00000004              4
+SDA1                              CONSTANT      00000004              4
+SDA2                              CONSTANT      00000002              2
+SDAHT                             CONSTANT      00000003              3
+SDI                               CONSTANT      00000004              4
+SDI1                              CONSTANT      00000004              4
+SDI2                              CONSTANT      00000002              2
+SDO                               CONSTANT      00000005              5
+SDO1                              CONSTANT      00000005              5
+SDO2                              CONSTANT      00000003              3
+SEN                               CONSTANT      00000000              0
+SENDB                             CONSTANT      00000003              3
+SENDB1                            CONSTANT      00000003              3
+SENDB2                            CONSTANT      00000003              3
+SLRA                              CONSTANT      00000000              0
+SLRB                              CONSTANT      00000001              1
+SLRC                              CONSTANT      00000002              2
+SLRCON                            CONSTANT      00000F60           3936
+SMP                               CONSTANT      00000007              7
+SOSCGO                            CONSTANT      00000003              3
+SOSCRUN                           CONSTANT      00000006              6
+SP0                               CONSTANT      00000000              0
+SP1                               CONSTANT      00000001              1
+SP1BRG                            CONSTANT      00000FAF           4015
+SP1BRGH                           CONSTANT      00000FB0           4016
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 19
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+SP2                               CONSTANT      00000002              2
+SP2BRG                            CONSTANT      00000F75           3957
+SP2BRGH                           CONSTANT      00000F76           3958
+SP3                               CONSTANT      00000003              3
+SP4                               CONSTANT      00000004              4
+SPBRG                             CONSTANT      00000FAF           4015
+SPBRG1                            CONSTANT      00000FAF           4015
+SPBRG2                            CONSTANT      00000F75           3957
+SPBRGH                            CONSTANT      00000FB0           4016
+SPBRGH1                           CONSTANT      00000FB0           4016
+SPBRGH2                           CONSTANT      00000F76           3958
+SPEN                              CONSTANT      00000007              7
+SPEN1                             CONSTANT      00000007              7
+SPEN2                             CONSTANT      00000007              7
+SRCLK0                            CONSTANT      00000004              4
+SRCLK1                            CONSTANT      00000005              5
+SRCLK2                            CONSTANT      00000006              6
+SRCON0                            CONSTANT      00000F47           3911
+SRCON1                            CONSTANT      00000F46           3910
+SREN                              CONSTANT      00000005              5
+SREN1                             CONSTANT      00000005              5
+SREN2                             CONSTANT      00000005              5
+SRI                               CONSTANT      00000000              0
+SRLEN                             CONSTANT      00000007              7
+SRNQ                              CONSTANT      00000005              5
+SRNQEN                            CONSTANT      00000002              2
+SRPR                              CONSTANT      00000000              0
+SRPS                              CONSTANT      00000001              1
+SRQ                               CONSTANT      00000004              4
+SRQEN                             CONSTANT      00000003              3
+SRRC1E                            CONSTANT      00000000              0
+SRRC2E                            CONSTANT      00000001              1
+SRRCKE                            CONSTANT      00000002              2
+SRRPE                             CONSTANT      00000003              3
+SRSC1E                            CONSTANT      00000004              4
+SRSC2E                            CONSTANT      00000005              5
+SRSCKE                            CONSTANT      00000006              6
+SRSPE                             CONSTANT      00000007              7
+SS                                CONSTANT      00000005              5
+SS1                               CONSTANT      00000005              5
+SS2                               CONSTANT      00000000              0
+SSP1ADD                           CONSTANT      00000FC8           4040
+SSP1BUF                           CONSTANT      00000FC9           4041
+SSP1CON1                          CONSTANT      00000FC6           4038
+SSP1CON2                          CONSTANT      00000FC5           4037
+SSP1CON3                          CONSTANT      00000FCB           4043
+SSP1IE                            CONSTANT      00000003              3
+SSP1IF                            CONSTANT      00000003              3
+SSP1IP                            CONSTANT      00000003              3
+SSP1MSK                           CONSTANT      00000FCA           4042
+SSP1STAT                          CONSTANT      00000FC7           4039
+SSP2ADD                           CONSTANT      00000F6E           3950
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 20
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+SSP2BUF                           CONSTANT      00000F6F           3951
+SSP2CON1                          CONSTANT      00000F6C           3948
+SSP2CON2                          CONSTANT      00000F6B           3947
+SSP2CON3                          CONSTANT      00000F69           3945
+SSP2IE                            CONSTANT      00000007              7
+SSP2IF                            CONSTANT      00000007              7
+SSP2IP                            CONSTANT      00000007              7
+SSP2MSK                           CONSTANT      00000F6A           3946
+SSP2STAT                          CONSTANT      00000F6D           3949
+SSPADD                            CONSTANT      00000FC8           4040
+SSPBUF                            CONSTANT      00000FC9           4041
+SSPCON1                           CONSTANT      00000FC6           4038
+SSPCON2                           CONSTANT      00000FC5           4037
+SSPCON3                           CONSTANT      00000FCB           4043
+SSPEN                             CONSTANT      00000005              5
+SSPIE                             CONSTANT      00000003              3
+SSPIF                             CONSTANT      00000003              3
+SSPIP                             CONSTANT      00000003              3
+SSPM0                             CONSTANT      00000000              0
+SSPM1                             CONSTANT      00000001              1
+SSPM2                             CONSTANT      00000002              2
+SSPM3                             CONSTANT      00000003              3
+SSPMSK                            CONSTANT      00000FCA           4042
+SSPOV                             CONSTANT      00000006              6
+SSPSTAT                           CONSTANT      00000FC7           4039
+STATUS                            CONSTANT      00000FD8           4056
+STKFUL                            CONSTANT      00000007              7
+STKOVF                            CONSTANT      00000007              7
+STKPTR                            CONSTANT      00000FFC           4092
+STKPTR0                           CONSTANT      00000000              0
+STKPTR1                           CONSTANT      00000001              1
+STKPTR2                           CONSTANT      00000002              2
+STKPTR3                           CONSTANT      00000003              3
+STKPTR4                           CONSTANT      00000004              4
+STKUNF                            CONSTANT      00000006              6
+STR1A                             CONSTANT      00000000              0
+STR1B                             CONSTANT      00000001              1
+STR1C                             CONSTANT      00000002              2
+STR1D                             CONSTANT      00000003              3
+STR1SYNC                          CONSTANT      00000004              4
+STR2A                             CONSTANT      00000000              0
+STR2B                             CONSTANT      00000001              1
+STR2C                             CONSTANT      00000002              2
+STR2D                             CONSTANT      00000003              3
+STR2SYNC                          CONSTANT      00000004              4
+STR3A                             CONSTANT      00000000              0
+STR3B                             CONSTANT      00000001              1
+STR3C                             CONSTANT      00000002              2
+STR3D                             CONSTANT      00000003              3
+STR3SYNC                          CONSTANT      00000004              4
+SWDTE                             CONSTANT      00000000              0
+SWDTEN                            CONSTANT      00000000              0
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 21
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+SYNC                              CONSTANT      00000004              4
+SYNC1                             CONSTANT      00000004              4
+SYNC2                             CONSTANT      00000004              4
+T08BIT                            CONSTANT      00000006              6
+T0CKI                             CONSTANT      00000004              4
+T0CON                             CONSTANT      00000FD5           4053
+T0CS                              CONSTANT      00000005              5
+T0IE                              CONSTANT      00000005              5
+T0IF                              CONSTANT      00000002              2
+T0PS0                             CONSTANT      00000000              0
+T0PS1                             CONSTANT      00000001              1
+T0PS2                             CONSTANT      00000002              2
+T0SE                              CONSTANT      00000004              4
+T1CKI                             CONSTANT      00000000              0
+T1CKPS0                           CONSTANT      00000004              4
+T1CKPS1                           CONSTANT      00000005              5
+T1CON                             CONSTANT      00000FCD           4045
+T1G                               CONSTANT      00000005              5
+T1GCON                            CONSTANT      00000FCC           4044
+T1GGO                             CONSTANT      00000003              3
+T1GGO_NOT_DONE                    CONSTANT      00000003              3
+T1GPOL                            CONSTANT      00000006              6
+T1GSPM                            CONSTANT      00000004              4
+T1GSS0                            CONSTANT      00000000              0
+T1GSS1                            CONSTANT      00000001              1
+T1GTM                             CONSTANT      00000005              5
+T1GVAL                            CONSTANT      00000002              2
+T1G_DONE                          CONSTANT      00000003              3
+T1OSCEN                           CONSTANT      00000003              3
+T1OSI                             CONSTANT      00000001              1
+T1OSO                             CONSTANT      00000000              0
+T1RD16                            CONSTANT      00000001              1
+T1SOSCEN                          CONSTANT      00000003              3
+T1SYNC                            CONSTANT      00000002              2
+T2CKPS0                           CONSTANT      00000000              0
+T2CKPS1                           CONSTANT      00000001              1
+T2CON                             CONSTANT      00000FBA           4026
+T2OUTPS0                          CONSTANT      00000003              3
+T2OUTPS1                          CONSTANT      00000004              4
+T2OUTPS2                          CONSTANT      00000005              5
+T2OUTPS3                          CONSTANT      00000006              6
+T3CKI_PORTB                       CONSTANT      00000005              5
+T3CKI_PORTC                       CONSTANT      00000000              0
+T3CKPS0                           CONSTANT      00000004              4
+T3CKPS1                           CONSTANT      00000005              5
+T3CON                             CONSTANT      00000FB1           4017
+T3G                               CONSTANT      00000000              0
+T3GCON                            CONSTANT      00000FB4           4020
+T3GGO                             CONSTANT      00000003              3
+T3GGO_NOT_DONE                    CONSTANT      00000003              3
+T3GPOL                            CONSTANT      00000006              6
+T3GSPM                            CONSTANT      00000004              4
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 22
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+T3GSS0                            CONSTANT      00000000              0
+T3GSS1                            CONSTANT      00000001              1
+T3GTM                             CONSTANT      00000005              5
+T3GVAL                            CONSTANT      00000002              2
+T3G_DONE                          CONSTANT      00000003              3
+T3OSCEN                           CONSTANT      00000003              3
+T3RD16                            CONSTANT      00000001              1
+T3SOSCEN                          CONSTANT      00000003              3
+T4CKPS0                           CONSTANT      00000000              0
+T4CKPS1                           CONSTANT      00000001              1
+T4CON                             CONSTANT      00000F51           3921
+T4OUTPS0                          CONSTANT      00000003              3
+T4OUTPS1                          CONSTANT      00000004              4
+T4OUTPS2                          CONSTANT      00000005              5
+T4OUTPS3                          CONSTANT      00000006              6
+T5CKI                             CONSTANT      00000002              2
+T5CKPS0                           CONSTANT      00000004              4
+T5CKPS1                           CONSTANT      00000005              5
+T5CON                             CONSTANT      00000F4E           3918
+T5G                               CONSTANT      00000004              4
+T5GCON                            CONSTANT      00000F4D           3917
+T5GGO                             CONSTANT      00000003              3
+T5GGO_NOT_DONE                    CONSTANT      00000003              3
+T5GPOL                            CONSTANT      00000006              6
+T5GSPM                            CONSTANT      00000004              4
+T5GSS0                            CONSTANT      00000000              0
+T5GSS1                            CONSTANT      00000001              1
+T5GTM                             CONSTANT      00000005              5
+T5GVAL                            CONSTANT      00000002              2
+T5G_DONE                          CONSTANT      00000003              3
+T5RD16                            CONSTANT      00000001              1
+T5SOSCEN                          CONSTANT      00000003              3
+T5SYNC                            CONSTANT      00000002              2
+T6CKPS0                           CONSTANT      00000000              0
+T6CKPS1                           CONSTANT      00000001              1
+T6CON                             CONSTANT      00000F4A           3914
+T6OUTPS0                          CONSTANT      00000003              3
+T6OUTPS1                          CONSTANT      00000004              4
+T6OUTPS2                          CONSTANT      00000005              5
+T6OUTPS3                          CONSTANT      00000006              6
+TABLAT                            CONSTANT      00000FF5           4085
+TBLPTR                            CONSTANT      00000FF6           4086
+TBLPTRH                           CONSTANT      00000FF7           4087
+TBLPTRL                           CONSTANT      00000FF6           4086
+TBLPTRU                           CONSTANT      00000FF8           4088
+TGEN                              CONSTANT      00000004              4
+TMR0                              CONSTANT      00000FD6           4054
+TMR0H                             CONSTANT      00000FD7           4055
+TMR0IE                            CONSTANT      00000005              5
+TMR0IF                            CONSTANT      00000002              2
+TMR0IP                            CONSTANT      00000002              2
+TMR0L                             CONSTANT      00000FD6           4054
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 23
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+TMR0ON                            CONSTANT      00000007              7
+TMR1                              CONSTANT      00000FCE           4046
+TMR1CS0                           CONSTANT      00000006              6
+TMR1CS1                           CONSTANT      00000007              7
+TMR1GE                            CONSTANT      00000007              7
+TMR1GIE                           CONSTANT      00000000              0
+TMR1GIF                           CONSTANT      00000000              0
+TMR1GIP                           CONSTANT      00000000              0
+TMR1H                             CONSTANT      00000FCF           4047
+TMR1IE                            CONSTANT      00000000              0
+TMR1IF                            CONSTANT      00000000              0
+TMR1IP                            CONSTANT      00000000              0
+TMR1L                             CONSTANT      00000FCE           4046
+TMR1MD                            CONSTANT      00000000              0
+TMR1ON                            CONSTANT      00000000              0
+TMR2                              CONSTANT      00000FBC           4028
+TMR2IE                            CONSTANT      00000001              1
+TMR2IF                            CONSTANT      00000001              1
+TMR2IP                            CONSTANT      00000001              1
+TMR2MD                            CONSTANT      00000001              1
+TMR2ON                            CONSTANT      00000002              2
+TMR3                              CONSTANT      00000FB2           4018
+TMR3CS0                           CONSTANT      00000006              6
+TMR3CS1                           CONSTANT      00000007              7
+TMR3GE                            CONSTANT      00000007              7
+TMR3GIE                           CONSTANT      00000001              1
+TMR3GIF                           CONSTANT      00000001              1
+TMR3GIP                           CONSTANT      00000001              1
+TMR3H                             CONSTANT      00000FB3           4019
+TMR3IE                            CONSTANT      00000001              1
+TMR3IF                            CONSTANT      00000001              1
+TMR3IP                            CONSTANT      00000001              1
+TMR3L                             CONSTANT      00000FB2           4018
+TMR3MD                            CONSTANT      00000002              2
+TMR3ON                            CONSTANT      00000000              0
+TMR4                              CONSTANT      00000F53           3923
+TMR4IE                            CONSTANT      00000000              0
+TMR4IF                            CONSTANT      00000000              0
+TMR4IP                            CONSTANT      00000000              0
+TMR4MD                            CONSTANT      00000003              3
+TMR4ON                            CONSTANT      00000002              2
+TMR5                              CONSTANT      00000F4F           3919
+TMR5CS0                           CONSTANT      00000006              6
+TMR5CS1                           CONSTANT      00000007              7
+TMR5GE                            CONSTANT      00000007              7
+TMR5GIE                           CONSTANT      00000002              2
+TMR5GIF                           CONSTANT      00000002              2
+TMR5GIP                           CONSTANT      00000002              2
+TMR5H                             CONSTANT      00000F50           3920
+TMR5IE                            CONSTANT      00000001              1
+TMR5IF                            CONSTANT      00000001              1
+TMR5IP                            CONSTANT      00000001              1
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 24
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+TMR5L                             CONSTANT      00000F4F           3919
+TMR5MD                            CONSTANT      00000004              4
+TMR5ON                            CONSTANT      00000000              0
+TMR6                              CONSTANT      00000F4C           3916
+TMR6IE                            CONSTANT      00000002              2
+TMR6IF                            CONSTANT      00000002              2
+TMR6IP                            CONSTANT      00000002              2
+TMR6MD                            CONSTANT      00000005              5
+TMR6ON                            CONSTANT      00000002              2
+TO                                CONSTANT      00000003              3
+TOS                               CONSTANT      00000FFD           4093
+TOSH                              CONSTANT      00000FFE           4094
+TOSL                              CONSTANT      00000FFD           4093
+TOSU                              CONSTANT      00000FFF           4095
+TRIGSEL                           CONSTANT      00000007              7
+TRISA                             CONSTANT      00000F92           3986
+TRISA0                            CONSTANT      00000000              0
+TRISA1                            CONSTANT      00000001              1
+TRISA2                            CONSTANT      00000002              2
+TRISA3                            CONSTANT      00000003              3
+TRISA4                            CONSTANT      00000004              4
+TRISA5                            CONSTANT      00000005              5
+TRISA6                            CONSTANT      00000006              6
+TRISA7                            CONSTANT      00000007              7
+TRISB                             CONSTANT      00000F93           3987
+TRISB0                            CONSTANT      00000000              0
+TRISB1                            CONSTANT      00000001              1
+TRISB2                            CONSTANT      00000002              2
+TRISB3                            CONSTANT      00000003              3
+TRISB4                            CONSTANT      00000004              4
+TRISB5                            CONSTANT      00000005              5
+TRISB6                            CONSTANT      00000006              6
+TRISB7                            CONSTANT      00000007              7
+TRISC                             CONSTANT      00000F94           3988
+TRISC0                            CONSTANT      00000000              0
+TRISC1                            CONSTANT      00000001              1
+TRISC2                            CONSTANT      00000002              2
+TRISC3                            CONSTANT      00000003              3
+TRISC4                            CONSTANT      00000004              4
+TRISC5                            CONSTANT      00000005              5
+TRISC6                            CONSTANT      00000006              6
+TRISC7                            CONSTANT      00000007              7
+TRISE                             CONSTANT      00000F96           3990
+TRMT                              CONSTANT      00000001              1
+TRMT1                             CONSTANT      00000001              1
+TRMT2                             CONSTANT      00000001              1
+TUN0                              CONSTANT      00000000              0
+TUN1                              CONSTANT      00000001              1
+TUN2                              CONSTANT      00000002              2
+TUN3                              CONSTANT      00000003              3
+TUN4                              CONSTANT      00000004              4
+TUN5                              CONSTANT      00000005              5
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 25
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+TX                                CONSTANT      00000006              6
+TX1                               CONSTANT      00000006              6
+TX1IE                             CONSTANT      00000004              4
+TX1IF                             CONSTANT      00000004              4
+TX1IP                             CONSTANT      00000004              4
+TX1REG                            CONSTANT      00000FAD           4013
+TX1STA                            CONSTANT      00000FAC           4012
+TX2                               CONSTANT      00000006              6
+TX2IE                             CONSTANT      00000004              4
+TX2IF                             CONSTANT      00000004              4
+TX2IP                             CONSTANT      00000004              4
+TX2REG                            CONSTANT      00000F73           3955
+TX2STA                            CONSTANT      00000F72           3954
+TX9                               CONSTANT      00000006              6
+TX9D                              CONSTANT      00000000              0
+TX9D1                             CONSTANT      00000000              0
+TX9D2                             CONSTANT      00000000              0
+TX91                              CONSTANT      00000006              6
+TX92                              CONSTANT      00000006              6
+TXEN                              CONSTANT      00000005              5
+TXEN1                             CONSTANT      00000005              5
+TXEN2                             CONSTANT      00000005              5
+TXIE                              CONSTANT      00000004              4
+TXIF                              CONSTANT      00000004              4
+TXIP                              CONSTANT      00000004              4
+TXREG                             CONSTANT      00000FAD           4013
+TXREG1                            CONSTANT      00000FAD           4013
+TXREG2                            CONSTANT      00000F73           3955
+TXSTA                             CONSTANT      00000FAC           4012
+TXSTA1                            CONSTANT      00000FAC           4012
+TXSTA2                            CONSTANT      00000F72           3954
+UA                                CONSTANT      00000001              1
+UART1MD                           CONSTANT      00000006              6
+UART2MD                           CONSTANT      00000007              7
+VDIRMAG                           CONSTANT      00000007              7
+VPP                               CONSTANT      00000003              3
+VREFCON0                          CONSTANT      00000F42           3906
+VREFCON1                          CONSTANT      00000F41           3905
+VREFCON2                          CONSTANT      00000F40           3904
+VREFM                             CONSTANT      00000002              2
+VREFN                             CONSTANT      00000002              2
+VREFP                             CONSTANT      00000003              3
+W                                 CONSTANT      00000000              0
+WCOL                              CONSTANT      00000007              7
+WDTCON                            CONSTANT      00000FD1           4049
+WPUB                              CONSTANT      00000F61           3937
+WPUB0                             CONSTANT      00000000              0
+WPUB1                             CONSTANT      00000001              1
+WPUB2                             CONSTANT      00000002              2
+WPUB3                             CONSTANT      00000003              3
+WPUB4                             CONSTANT      00000004              4
+WPUB5                             CONSTANT      00000005              5
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 26
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+WPUB6                             CONSTANT      00000006              6
+WPUB7                             CONSTANT      00000007              7
+WPUE3                             CONSTANT      00000007              7
+WR                                CONSTANT      00000001              1
+WREG                              CONSTANT      00000FE8           4072
+WREN                              CONSTANT      00000002              2
+WRERR                             CONSTANT      00000003              3
+WUE                               CONSTANT      00000001              1
+Z                                 CONSTANT      00000002              2
+_BOREN_NOSLP_2L                   CONSTANT      000000FD            253
+_BOREN_OFF_2L                     CONSTANT      000000F9            249
+_BOREN_ON_2L                      CONSTANT      000000FB            251
+_BOREN_SBORDIS_2L                 CONSTANT      000000FF            255
+_BORV_190_2L                      CONSTANT      000000FF            255
+_BORV_220_2L                      CONSTANT      000000F7            247
+_BORV_250_2L                      CONSTANT      000000EF            239
+_BORV_285_2L                      CONSTANT      000000E7            231
+_CCP2MX_PORTB3_3H                 CONSTANT      000000FE            254
+_CCP2MX_PORTC1_3H                 CONSTANT      000000FF            255
+_CCP3MX_PORTB5_3H                 CONSTANT      000000FF            255
+_CCP3MX_PORTC6_3H                 CONSTANT      000000FB            251
+_CONFIG1H                         CONSTANT      00300001        3145729
+_CONFIG2H                         CONSTANT      00300003        3145731
+_CONFIG2L                         CONSTANT      00300002        3145730
+_CONFIG3H                         CONSTANT      00300005        3145733
+_CONFIG4L                         CONSTANT      00300006        3145734
+_CONFIG5H                         CONSTANT      00300009        3145737
+_CONFIG5L                         CONSTANT      00300008        3145736
+_CONFIG6H                         CONSTANT      0030000B        3145739
+_CONFIG6L                         CONSTANT      0030000A        3145738
+_CONFIG7H                         CONSTANT      0030000D        3145741
+_CONFIG7L                         CONSTANT      0030000C        3145740
+_CP0_OFF_5L                       CONSTANT      000000FF            255
+_CP0_ON_5L                        CONSTANT      000000FE            254
+_CP1_OFF_5L                       CONSTANT      000000FF            255
+_CP1_ON_5L                        CONSTANT      000000FD            253
+_CP2_OFF_5L                       CONSTANT      000000FF            255
+_CP2_ON_5L                        CONSTANT      000000FB            251
+_CP3_OFF_5L                       CONSTANT      000000FF            255
+_CP3_ON_5L                        CONSTANT      000000F7            247
+_CPB_OFF_5H                       CONSTANT      000000FF            255
+_CPB_ON_5H                        CONSTANT      000000BF            191
+_CPD_OFF_5H                       CONSTANT      000000FF            255
+_CPD_ON_5H                        CONSTANT      0000007F            127
+_DEBUG_OFF_4L                     CONSTANT      000000FF            255
+_DEBUG_ON_4L                      CONSTANT      0000007F            127
+_DEVID1                           CONSTANT      003FFFFE        4194302
+_DEVID2                           CONSTANT      003FFFFF        4194303
+_EBTR0_OFF_7L                     CONSTANT      000000FF            255
+_EBTR0_ON_7L                      CONSTANT      000000FE            254
+_EBTR1_OFF_7L                     CONSTANT      000000FF            255
+_EBTR1_ON_7L                      CONSTANT      000000FD            253
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 27
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+_EBTR2_OFF_7L                     CONSTANT      000000FF            255
+_EBTR2_ON_7L                      CONSTANT      000000FB            251
+_EBTR3_OFF_7L                     CONSTANT      000000FF            255
+_EBTR3_ON_7L                      CONSTANT      000000F7            247
+_EBTRB_OFF_7H                     CONSTANT      000000FF            255
+_EBTRB_ON_7H                      CONSTANT      000000BF            191
+_FCMEN_OFF_1H                     CONSTANT      000000BF            191
+_FCMEN_ON_1H                      CONSTANT      000000FF            255
+_FOSC_ECHPIO6_1H                  CONSTANT      000000F5            245
+_FOSC_ECHP_1H                     CONSTANT      000000F4            244
+_FOSC_ECLPIO6_1H                  CONSTANT      000000FD            253
+_FOSC_ECLP_1H                     CONSTANT      000000FC            252
+_FOSC_ECMPIO6_1H                  CONSTANT      000000FB            251
+_FOSC_ECMP_1H                     CONSTANT      000000FA            250
+_FOSC_HSHP_1H                     CONSTANT      000000F2            242
+_FOSC_HSMP_1H                     CONSTANT      000000F3            243
+_FOSC_INTIO7_1H                   CONSTANT      000000F9            249
+_FOSC_INTIO67_1H                  CONSTANT      000000F8            248
+_FOSC_LP_1H                       CONSTANT      000000F0            240
+_FOSC_RCIO6_1H                    CONSTANT      000000F7            247
+_FOSC_RC_1H                       CONSTANT      000000F6            246
+_FOSC_XT_1H                       CONSTANT      000000F1            241
+_HFOFST_OFF_3H                    CONSTANT      000000F7            247
+_HFOFST_ON_3H                     CONSTANT      000000FF            255
+_IDLOC0                           CONSTANT      00200000        2097152
+_IDLOC1                           CONSTANT      00200001        2097153
+_IDLOC2                           CONSTANT      00200002        2097154
+_IDLOC3                           CONSTANT      00200003        2097155
+_IDLOC4                           CONSTANT      00200004        2097156
+_IDLOC5                           CONSTANT      00200005        2097157
+_IDLOC6                           CONSTANT      00200006        2097158
+_IDLOC7                           CONSTANT      00200007        2097159
+_IESO_OFF_1H                      CONSTANT      0000007F            127
+_IESO_ON_1H                       CONSTANT      000000FF            255
+_LVP_OFF_4L                       CONSTANT      000000FB            251
+_LVP_ON_4L                        CONSTANT      000000FF            255
+_MCLRE_EXTMCLR_3H                 CONSTANT      000000FF            255
+_MCLRE_INTMCLR_3H                 CONSTANT      0000007F            127
+_P2BMX_PORTB5_3H                  CONSTANT      000000FF            255
+_P2BMX_PORTC0_3H                  CONSTANT      000000DF            223
+_PBADEN_OFF_3H                    CONSTANT      000000FD            253
+_PBADEN_ON_3H                     CONSTANT      000000FF            255
+_PLLCFG_OFF_1H                    CONSTANT      000000EF            239
+_PLLCFG_ON_1H                     CONSTANT      000000FF            255
+_PRICLKEN_OFF_1H                  CONSTANT      000000DF            223
+_PRICLKEN_ON_1H                   CONSTANT      000000FF            255
+_PWRTEN_OFF_2L                    CONSTANT      000000FF            255
+_PWRTEN_ON_2L                     CONSTANT      000000FE            254
+_STVREN_OFF_4L                    CONSTANT      000000FE            254
+_STVREN_ON_4L                     CONSTANT      000000FF            255
+_T3CMX_PORTB5_3H                  CONSTANT      000000EF            239
+_T3CMX_PORTC0_3H                  CONSTANT      000000FF            255
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 28
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+_WDTEN_NOSLP_2H                   CONSTANT      000000FD            253
+_WDTEN_OFF_2H                     CONSTANT      000000FC            252
+_WDTEN_ON_2H                      CONSTANT      000000FF            255
+_WDTEN_SWON_2H                    CONSTANT      000000FE            254
+_WDTPS_1_2H                       CONSTANT      000000C3            195
+_WDTPS_2_2H                       CONSTANT      000000C7            199
+_WDTPS_4_2H                       CONSTANT      000000CB            203
+_WDTPS_8_2H                       CONSTANT      000000CF            207
+_WDTPS_16_2H                      CONSTANT      000000D3            211
+_WDTPS_32_2H                      CONSTANT      000000D7            215
+_WDTPS_64_2H                      CONSTANT      000000DB            219
+_WDTPS_128_2H                     CONSTANT      000000DF            223
+_WDTPS_256_2H                     CONSTANT      000000E3            227
+_WDTPS_512_2H                     CONSTANT      000000E7            231
+_WDTPS_1024_2H                    CONSTANT      000000EB            235
+_WDTPS_2048_2H                    CONSTANT      000000EF            239
+_WDTPS_4096_2H                    CONSTANT      000000F3            243
+_WDTPS_8192_2H                    CONSTANT      000000F7            247
+_WDTPS_16384_2H                   CONSTANT      000000FB            251
+_WDTPS_32768_2H                   CONSTANT      000000FF            255
+_WRT0_OFF_6L                      CONSTANT      000000FF            255
+_WRT0_ON_6L                       CONSTANT      000000FE            254
+_WRT1_OFF_6L                      CONSTANT      000000FF            255
+_WRT1_ON_6L                       CONSTANT      000000FD            253
+_WRT2_OFF_6L                      CONSTANT      000000FF            255
+_WRT2_ON_6L                       CONSTANT      000000FB            251
+_WRT3_OFF_6L                      CONSTANT      000000FF            255
+_WRT3_ON_6L                       CONSTANT      000000F7            247
+_WRTB_OFF_6H                      CONSTANT      000000FF            255
+_WRTB_ON_6H                       CONSTANT      000000BF            191
+_WRTC_OFF_6H                      CONSTANT      000000FF            255
+_WRTC_ON_6H                       CONSTANT      000000DF            223
+_WRTD_OFF_6H                      CONSTANT      000000FF            255
+_WRTD_ON_6H                       CONSTANT      0000007F            127
+_XINST_OFF_4L                     CONSTANT      000000BF            191
+_XINST_ON_4L                      CONSTANT      000000FF            255
+__16_BIT                          CONSTANT      00000001              1
+__18F26K22                        CONSTANT      00000001              1
+__ACC_RAM_LOW_END                 CONSTANT      0000005F             95
+__ACC_RAM_LOW_START               CONSTANT      00000000              0
+__ACTIVE_BANK_ADDR                VARIABLE      FFFFFFFF             -1
+__ASSUMED_BANK_ADDR               VARIABLE      FFFFFFFF             -1
+__BANK_0                          CONSTANT      00000000              0
+__BANK_1                          CONSTANT      00000100            256
+__BANK_2                          CONSTANT      00000200            512
+__BANK_3                          CONSTANT      00000300            768
+__BANK_4                          CONSTANT      00000400           1024
+__BANK_5                          CONSTANT      00000500           1280
+__BANK_6                          CONSTANT      00000600           1536
+__BANK_7                          CONSTANT      00000700           1792
+__BANK_8                          CONSTANT      00000800           2048
+__BANK_9                          CONSTANT      00000900           2304
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 29
+
+
+SYMBOL TABLE
+  LABEL                              TYPE        VALUE         VALUE          VALUE
+                                                 (hex)         (dec)          (text)
+
+__BANK_10                         CONSTANT      00000A00           2560
+__BANK_11                         CONSTANT      00000B00           2816
+__BANK_12                         CONSTANT      00000C00           3072
+__BANK_13                         CONSTANT      00000D00           3328
+__BANK_14                         CONSTANT      00000E00           3584
+__BANK_15                         CONSTANT      00000F00           3840
+__BANK_BITS                       CONSTANT      00000F00           3840
+__BANK_FIRST                      CONSTANT      00000000              0
+__BANK_INV                        CONSTANT      FFFFFFFF             -1
+__BANK_LAST                       CONSTANT      00000F00           3840
+__BANK_MASK                       CONSTANT      000000FF            255
+__BANK_SHIFT                      CONSTANT      00000008              8
+__BANK_SIZE                       CONSTANT      00000100            256
+__CODE_END                        CONSTANT      0000FFFF          65535
+__CODE_START                      CONSTANT      00000000              0
+__COMMON_RAM_END                  CONSTANT      0000005F             95
+__COMMON_RAM_START                CONSTANT      00000000              0
+__CONFIG_END                      CONSTANT      0030000D        3145741
+__CONFIG_START                    CONSTANT      00300000        3145728
+__EEPROM_END                      CONSTANT      00F003FF       15729663
+__EEPROM_START                    CONSTANT      00F00000       15728640
+__EXTENDED                        CONSTANT      00000001              1
+__GPUTILS_SVN_VERSION             CONSTANT      0000052D           1325
+__GPUTILS_VERSION_MAJOR           CONSTANT      00000001              1
+__GPUTILS_VERSION_MICRO           CONSTANT      00000002              2
+__GPUTILS_VERSION_MINOR           CONSTANT      00000005              5
+__IDLOCS_END                      CONSTANT      00200007        2097159
+__IDLOCS_START                    CONSTANT      00200000        2097152
+__NUM_BANKS                       CONSTANT      00000010             16
+__VECTOR_INT_HIGH                 CONSTANT      00000008              8
+__VECTOR_INT_LOW                  CONSTANT      00000018             24
+__VECTOR_RESET                    CONSTANT      00000000              0
+__WHILE_LOOP_COUNT_MAX            CONSTANT      000000FF            255
+button                            ADDRESS       000000D6            214
+expectreg                         CBLOCK        00000024             36
+get_register                      ADDRESS       000000B8            184
+init                              ADDRESS       0000001A             26
+poll                              ADDRESS       0000005E             94
+power_reg                         ADDRESS       000000E2            226
+read_event                        ADDRESS       0000009E            158
+recover                           ADDRESS       000000AE            174
+regptr                            CBLOCK        00000020             32
+release                           ADDRESS       000000B4            180
+reply                             CBLOCK        00000022             34
+rxbyte                            CBLOCK        00000021             33
+select_reg                        ADDRESS       00000096            150
+state                             CBLOCK        00000023             35
+status_reg                        ADDRESS       000000DC            220
+swr_reg                           ADDRESS       000000E0            224
+version                           ADDRESS       000000D4            212
+write_address                     ADDRESS       00000092            146
+
+
+gpasm-1.5.2 #1325 (Jan 30 2022) ATU100_I2C_Te   12-16-2026  23:01:00        PAGE 30
+
+
+MEMORY USAGE MAP ('X' = Used,  '-' = Unused)
+
+MEMORY USAGE MAP ('X' = Used,  '-' = Unused)
+
+0000 : XXXX----XX------ --------XXXXXXXX XXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXX
+0040 : XXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXX
+0080 : XXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXX
+00C0 : XXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXX XXXX------------ ----------------
+0000 : -XXX-XX-XXXXXX-- ---------------- ---------------- ----------------
+
+All other memory blocks unused.
+
+Program Memory Bytes Used:   221
+Program Memory Bytes Free: 65315
+
+
+Errors   :     0
+Warnings :     0 reported,     0 suppressed
+Messages :     0 reported,     0 suppressed
+
+

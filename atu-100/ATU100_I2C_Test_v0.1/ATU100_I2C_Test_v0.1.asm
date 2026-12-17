@@ -125,6 +125,6 @@ button:
 status_reg:
         movf state,W,ACCESS
         return
-swr_reg: retlw 150 ; simulated SWR x100
-power_reg: retlw 50 ; simulated watts x10
+swr_reg: retlw .150 ; simulated SWR x100
+power_reg: retlw .50 ; simulated watts x10
         end
