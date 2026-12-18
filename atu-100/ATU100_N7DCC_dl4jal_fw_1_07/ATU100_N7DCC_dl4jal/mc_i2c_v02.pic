@@ -1,0 +1,4428 @@
+;#############################################################################
+;ATU nach N7DCC 
+;
+;09.12.2021
+;(c) DL4JAL
+;##############################################################################
+;History
+;HW PIC ausgeloetet und PIC18F26K22 eingesetzt
+;09.12.2021
+; Version 1.00
+; erste Tests
+;04.09.2023
+; Version 1.05
+; OLED Anpassung
+;==============================================================================
+;#define		debug		;debuglauf auf dem PC
+;#define		oled5		;OLED
+
+	processor	p18f26k22
+#include <p18f26k22.inc>
+#include ../makros_pic18.inc
+
+	CONFIG	FOSC = INTIO67	
+;	CONFIG	PLLCFG = ON
+	CONFIG	PRICLKEN = ON
+	CONFIG	FCMEN = OFF
+	CONFIG	IESO = OFF
+	CONFIG	PWRTEN = OFF
+	CONFIG	BOREN = OFF
+	CONFIG	WDTEN = OFF
+	CONFIG	PBADEN = OFF
+	CONFIG	MCLRE = INTMCLR
+	CONFIG	LVP = ON
+	CONFIG	STVREN = OFF
+	CONFIG	XINST = OFF
+	CONFIG	DEBUG = OFF
+
+
+;;;;;;; Variables ;:::::::::::::::::::::::::::::::::::::::::::::::::::::::
+var		udata_acs  0x000	;Beginning of Access RAM
+W_TEMP:			res	1	;variable used for context saving
+STATUS_TEMP:		res	1	;variable used for context saving
+BSR_TEMP:		res	1	;variable used for context saving
+FSR0L_TEMP:		res	1	;variable used for context saving
+FSR0H_TEMP:		res	1	;variable used for context saving
+ee_addr:		res	1	;Zwischenspeicher interne Eepromadr
+ee_data:		res	1	;Zwischenspeicher interne Eepromdaten
+TBLPTRL_TEMP		res	1	;
+TBLPTRH_TEMP		res	1	;
+;::::::::::::::::::::::::::::::::::::::::
+ramanfang:				;
+schleife:		res	5	;Zaehler fuer schleifen
+flag1:			res	1	;Verschiedene Flags die mit im Eeprom gespeichert werden
+flag2:			res	1	;Verschiedene Flags
+flag3:			res	1	;Verschiedene Flags
+tempindex		res	1	;Tabellenindex
+;::::::::::::::::::::::::::::::::::::::::
+;Zellen fuer Zeitschleifen
+;........................................
+CounterA:		res	1	;Zellen fuer Delay
+CounterB:		res	1	;Zellen fuer Delay
+CounterC:		res	1	;Zellen fuer Delay
+tastennr		res	2	;
+zeitschlitz:		res	1	;Zaehler fuer die Zeitschlitze
+zeitschlitz2:		res	1	;Zaehler fuer die Zeitschlitze
+;........................................
+;::::::::::::::::::::::::::::::::::::::::
+vouttyp			equ	d'0'	;nur LCD
+;::::::::::::::::::::::::::::::::::::::::
+;Teil1 Zellen fuer Mathematik und LCD	;
+;........................................
+#include	../gpmath32/gpfloat32_daten1.inc
+;::::::::::::::::::::::::::::::::::::::::
+;ENDE Teil1 Zellen fuer Mathematik und LCD;
+;::::::::::::::::::::::::::::::::::::::::
+lcvds:				;
+lcvariante	res	1	;
+posLC:				;PosLC bestehend aus 3 Byte
+lwert:		res	1	;Bereich [0..127]
+cwert:		res	1	;Bereich [0..127]
+;................................
+cstart		res	1	;match werte
+cende		res	1	;
+lstart		res	1	;
+lende		res	1	;
+aweite		res	1	;
+;................................
+udiff		res	2	;adc Differenz zwischen ADC-vor ADC-rueck
+optudiff	res	2	;optimale adc Differenz vor-rueck
+optposLC	res	3	;optimaler Wert von L und C
+step:				;
+lstep		res	1	;Schrittweite der L Abstimmung
+cstep		res	1	;Schrittweite der C Abstimmung
+wdg		res	1	;Windungen auf dem Messkoppler
+vztime		res	1	;
+;::::::::::::::::::::::::::::::::
+mstatus		res	1	;
+#define erfolg		0	;Status nach dem Tunen
+				;0=nicht erfolgreich; 1=erfolgreich 
+#define	swrmin		1	;SWR Ueberwachung 
+				;0=tunen bis SWR < SWR-Minimum (1,5); 1= tunen bis SWR abs Minimum 
+#define	txabbruch	2	;1=Abstimmunterbrechung durch PA ausschalten
+#define	tasteab		3	;1=Abstimmunterbrechung durch taste
+;::::::::::::::::::::::::::::::::
+;........................................
+zs1:		res	1	;
+zs2:		res	1	;
+zs3:		res	2	;Zeitschleife 3 Zeitsperre nachladen VLC aus Eeprom
+;........................................
+mess:				;Ergebnis der Spannungsmessung
+messl:		res	1	;L-Teil
+messh:		res	1	;H:Teil
+uvor		res	2	;
+uvorg		res	2	;
+urueck		res	2	;
+swr		res	mlg	;
+swri		res	2	;
+;................................
+lcdbyte		res	1	;Byte fuer PCF8574
+oledreg		res	1	;
+oleddata	res	1	;
+ebyte		res	1	;
+olschleife	res	4	;
+oledtemp	res	4	;
+olchar		res	1	;
+olpos		res	1	;
+ol2xchar	res	1	;
+oledpage	res	1	;
+oledcolumn	res	2	;
+;........................................
+smenu		res	1		;
+;........................................
+LFSRL_text	res	1	;
+LFSRH_text	res	1	;
+ramende:				;Merker fuer Ramende im Bankbereich 0
+;==============================================================================
+var1		udata	0x100	;
+;********************************
+optudiff0	res	2	;LC Variante 0 Rueckflussdaempfung als DIFF ADC
+optposLC0	res	3	;LC Variante 0 L/C Position
+optstep0	res	2	;
+optudiff1	res	2	;LC Var1
+optposLC1	res	3	;
+optstep1	res	2	;
+;................................
+posLCalt	res	3	;alte LC Einstellung bei ReTune merken
+swralt		res	mlg	;das SWR der alten LC Einstellung
+;::::::::::::::::::::::::::::::::
+power		res	mlg	;
+powermatch	res	mlg	;
+luh		res	mlg	;
+cpf		res	mlg	;
+swrlast		res	mlg	;das zuletzt gemessene SWR
+swrmatch	res	mlg	;SWR beim Abstimmversuch
+;::::::::::::::::::::::::::::::::::::::::
+var2			udata	0x200	;
+;::::::::::::::::::::::::::::::::::::::::
+#include	../gpmath32/gpfloat32_daten2.inc
+#include	../gpmath32/hfber_daten.inc
+;::::::::::::::::::::::::::::::::::::::::
+var3			udata	0x300	;
+oledbuf		res	d'25'		;für Textausgabe
+;::::::::::::::::::::::::::::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+var4			udata	0x400	;
+;::::::::::::::::::::::::::::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+var5			udata	0x500	; BSR RAM
+atu_regptr:	res	1
+atu_rxbyte:	res	1
+atu_expectreg:	res	1
+atu_state:	res	1
+atu_test:	res	1
+;::::::::::::::::::::::::::::::::::::::::
+;;;;;;;	Definitionen ;:::::::::::::::::::::::::::::::::::::::::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+#define	blcdvar		flag1,0		;
+#define	bsavelcvaw	flag1,1		;LCV nacht Match immer speichern
+#define	boleddrehen	flag1,2		;LCV nacht Match immer speichern
+;........................................
+#define	bintsperren	flag2,0		;Interrupts sperren
+#define blcdneu		flag2,1		;LCD neu anzeigen
+#define bzs3		flag2,2		;BIT zum Timer zs3
+#define	a_LCD_RS	flag2,3		;
+#define	a_LCD_RW	flag2,4		;
+#define	a_LCD_E		flag2,5		;
+#define	a_LCD_Bel	flag2,6		;
+#define	bsavelcv	flag2,7		;
+
+#define	bchargross	flag3,0		;
+#define boledack	flag3,1		;I2C komunikation
+;========================================
+;Namen der I/O Leitungen
+;========================================
+;::::::::::::::::::::::::::::::::::::::::
+;LCD Anzeige
+;::::::::::::::::::::::::::::::::::::::::
+;Tasten
+;::::::::::::::::::::::::::::::::::::::::
+#define e_taste1	PORTB,0h        ;Taste 1
+#define e_taste2	PORTB,1h        ;Taste 2
+#define e_taste3	PORTB,2h        ;Taste 3
+;::::::::::::::::::::::::::::::::::::::::
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifdef	oled5
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+#define	i2c_ol_scl	LATB,6		;
+#define	tris_ol_scl	TRISB,6		;
+#define	i2c_ol_sda	LATB,7		;
+#define	tris_ol_sda	TRISB,7		;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	else
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+#define	i2c_scl		LATB,6		;
+#define	tris_scl	TRISB,6		;
+#define	i2c_sda		LATB,7		;
+#define	tris_sda	TRISB,7		;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	endif
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+;##############################################################################
+;::::::::::::::::::::::::::::::::::::::::
+;:::::::Definitionen ENDE ;::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+;========================================
+; EEPROM Zellen
+;========================================
+
+	ifdef	debug
+eeprombegin	equ	2100h
+	endif
+
+	ifndef	debug
+eeprombegin	equ	0F00000h
+	endif
+
+	org	eeprombegin
+
+eflag1:	de	b'00000001',d'5'	;
+ewdg:	equ	eflag1+1		;Windungen auf dem Messkoppler
+elcvds:	de	1,0,0			;lcvar, L, C
+
+;==============================================================================
+d_t0con			equ	b'10100111'
+
+;bit 7 TMR0ON: Timer0 On/Off Control
+	;bit 1 = Enables Timer0
+	;bit 0 = Stops Timer0
+;bit 6 T08BIT: Timer0 8-bit/16-bit Control
+	;bit 1 = Timer0 is configured as an 8-bit timer/counter
+	;bit 0 = Timer0 is configured as a 16-bit timer/counter
+;bit 5 T0CS: Timer0 Clock Source Select
+	;bit 1 = Transition on T0CKI pin
+	;bit 0 = Internal instruction cycle clock (CLKO)
+;bit 4 T0SE: Timer0 Source Edge Select
+	;bit 1 = Increment on high-to-low transition on T0CKI pin
+	;bit 0 = Increment on low-to-high transition on T0CKI pin
+;bit 3 PSA: Timer0 Prescaler Assignment
+	;bit 1 = TImer0 prescaler is NOT assigned. Timer0 clock input bypasses prescaler.
+	;bit 0 = Timer0 prescaler is assigned. Timer0 clock input comes from prescaler output.
+;bit 2-0 T0PS2:T0PS0: Timer0 Prescaler Select
+	;bits 111 = 1:256 prescale value
+	;110 = 1:128 prescale value
+	;101 = 1:64 prescale value
+	;100 = 1:32 prescale value
+	;011 = 1:16 prescale value
+	;010 = 1:8 prescale value
+	;001 = 1:4 prescale value
+	;000 = 1:2 prescale value
+;******************************************************************************
+d_t1con		equ	b'00110011'
+;
+;neu 18f25/45k22
+;
+;bit 7-6 TMRxCS<1:0>: Timer1/3/5 Clock Source Select bits
+;	11 =Reserved. Do not use.
+;	10 =Timer1/3/5 clock source is pin or oscillator:
+;	If TxSOSCEN = 0:
+;	External clock from TxCKI pin (on the rising edge)
+;	If TxSOSCEN = 1:
+;	Crystal oscillator on SOSCI/SOSCO pins
+;	01 =Timer1/3/5 clock source is system clock (FOSC)
+;	00 =Timer1/3/5 clock source is instruction clock (FOSC/4)
+;bit 5-4 TxCKPS<1:0>: Timer1/3/5 Input Clock Prescale Select bits
+;	11 = 1:8 Prescale value
+;	10 = 1:4 Prescale value
+;	01 = 1:2 Prescale value
+;	00 = 1:1 Prescale value
+;bit 3 TxSOSCEN: Secondary Oscillator Enable Control bit
+;	1 = Dedicated Secondary oscillator circuit enabled
+;	0 = Dedicated Secondary oscillator circuit disabled
+;bit 2 TxSYNC: Timer1/3/5 External Clock Input Synchronization Control bit
+;	TMRxCS<1:0> = 1X
+;	1 = Do not synchronize external clock input
+;	0 = Synchronize external clock input with system clock (FOSC)
+;	TMRxCS<1:0> = 0X
+;	This bit is ignored. Timer1/3/5 uses the internal clock when TMRxCS<1:0> = 1X.
+;bit 1 TxRD16: 16-Bit Read/Write Mode Enable bit
+;	1 = Enables register read/write of Timer1/3/5 in one 16-bit operation
+;	0 = Enables register read/write of Timer1/3/5 in two 8-bit operation
+;bit 0 TMRxON: Timer1/3/5 On bit
+;	1 = Enables Timer1/3/5
+;	0 = Stops Timer1/3/5
+;	Clears Timer1/3/5 Gate flip-flop
+
+
+;******************************************************************************
+;T2CON: TIMER2 CONTROL REGISTER
+;
+d_t2con		equ	B'01010011'
+
+;bit 7 Unimplemented: Read as '0'
+;bit 6-3 TOUTPS3:TOUTPS0: Timer2 Output Postscale Select bits
+;  0000 = 1:1 Postscale
+;  0001 = 1:2 Postscale
+;  0010 = 1:3 Postscale
+;  0011 = 1:4 Postscale
+;  0100 = 1:5 Postscale
+;   .
+;   .
+;   .
+;  1111 = 1:16 Postscale
+;bit 2 TMR2ON: Timer2 On bit
+;  1 = Timer2 is on
+;  0 = Timer2 is off
+;bit 1-0 T2CKPS1:T2CKPADDWFS0: Timer2 Clock Prescale Select bits
+;  00 = Prescaler is 1
+;  01 = Prescaler is 4
+;   .
+;   .
+;   .
+;  1x = Prescaler is 16
+;
+;******************************************************************************
+d_t3con		equ	B'00110100'
+
+;alt 18F4520
+;
+;bit 7 RD16: 16-bit Read/Write Mode Enable bit
+;	1 = Enables register read/write of Timer3 in one 16-bit operation
+;	0 = Enables register read/write of Timer3 in two 8-bit operations
+;bit 6,3 T3CCP2:T3CCP1: Timer3 and Timer1 to CCPx Enable bits
+;	1x = Timer3 is the capture/compare clock source for the CCP modules
+;	01 = Timer3 is the capture/compare clock source for CCP2;
+;	Timer1 is the capture/compare clock source for CCP1
+;	00 = Timer1 is the capture/compare clock source for the CCP modules
+;bit 5-4 T3CKPS1:T3CKPS0: Timer3 Input Clock Prescale Select bits
+;	11 = 1:8 Prescale value
+;	10 = 1:4 Prescale value
+;	01 = 1:2 Prescale value
+;	00 = 1:1 Prescale value
+;bit 2 T3SYNC: Timer3 External Clock Input Synchronization Control bit
+;	(Not usable if the device clock comes from Timer1/Timer3.)
+;	When TMR3CS = 1:
+;	1 = Do not synchronize external clock input
+;	0 = Synchronize external clock input
+;	When TMR3CS = 0:
+;	This bit is ignored. Timer3 uses the internal clock when TMR3CS = 0.
+;bit 1 TMR3CS: Timer3 Clock Source Select bit
+;	1 = External clock input from Timer1 oscillator or T13CKI (on the rising edge after the first
+;	falling edge)
+;	0 = Internal clock (F OSC /4)
+;bit 0 TMR3ON: Timer3 On bit
+;	1 = Enables Timer3
+;	0 = Stops Timer3
+
+;neu 18f25/45k22
+;
+;bit 7-6 TMRxCS<1:0>: Timer1/3/5 Clock Source Select bits
+;	11 =Reserved. Do not use.
+;	10 =Timer1/3/5 clock source is pin or oscillator:
+;	If TxSOSCEN = 0:
+;	External clock from TxCKI pin (on the rising edge)
+;	If TxSOSCEN = 1:
+;	Crystal oscillator on SOSCI/SOSCO pins
+;	01 =Timer1/3/5 clock source is system clock (FOSC)
+;	00 =Timer1/3/5 clock source is instruction clock (FOSC/4)
+;bit 5-4 TxCKPS<1:0>: Timer1/3/5 Input Clock Prescale Select bits
+;	11 = 1:8 Prescale value
+;	10 = 1:4 Prescale value
+;	01 = 1:2 Prescale value
+;	00 = 1:1 Prescale value
+;bit 3 TxSOSCEN: Secondary Oscillator Enable Control bit
+;	1 = Dedicated Secondary oscillator circuit enabled
+;	0 = Dedicated Secondary oscillator circuit disabled
+;bit 2 TxSYNC: Timer1/3/5 External Clock Input Synchronization Control bit
+;	TMRxCS<1:0> = 1X
+;	1 = Do not synchronize external clock input
+;	0 = Synchronize external clock input with system clock (FOSC)
+;	TMRxCS<1:0> = 0X
+;	This bit is ignored. Timer1/3/5 uses the internal clock when TMRxCS<1:0> = 1X.
+;bit 1 TxRD16: 16-Bit Read/Write Mode Enable bit
+;	1 = Enables register read/write of Timer1/3/5 in one 16-bit operation
+;	0 = Enables register read/write of Timer1/3/5 in two 8-bit operation
+;bit 0 TMRxON: Timer1/3/5 On bit
+;	1 = Enables Timer1/3/5
+;	0 = Stops Timer1/3/5
+;	Clears Timer1/3/5 Gate flip-flop
+
+;******************************************************************************
+
+d_intcon	equ	B'11010000'
+
+;bit 7 GIE/GIEH: Global Interrupt Enable bit 
+;	When IPEN = 0: 
+;	1 = Enables all unmasked interrupts 
+;	0 = Disables all interrupts 
+;	When IPEN = 1: 
+;	1 = Enables all high priority interrupts 
+;	0 = Disables all interrupts 
+;bit 6 PEIE/GIEL: Peripheral Interrupt Enable bit 
+;	When IPEN = 0: 
+;	1 = Enables all unmasked peripheral interrupts 
+;	0 = Disables all peripheral interrupts 
+;	When IPEN = 1: 
+;	1 = Enables all low priority peripheral interrupts 
+;	0 = Disables all low priority peripheral interrupts 
+;bit 5 TMR0IE: TMR0 Overflow Interrupt Enable bit 
+;	1 = Enables the TMR0 overflow interrupt 
+;	0 = Disables the TMR0 overflow interrupt 
+;bit 4 INT0IE: INT0 External Interrupt Enable bit 
+;	1 = Enables the INT0 external interrupt 
+;	0 = Disables the INT0 external interrupt 
+;bit 3 RBIE: RB Port Change Interrupt Enable bit 
+;	1 = Enables the RB port change interrupt 
+;	0 = Disables the RB port change interrupt 
+;bit 2 TMR0IF: TMR0 Overflow Interrupt Flag bit 
+;	1 = TMR0 register has overflowed (must be cleared in software) 
+;	0 = TMR0 register did not overflow 
+;bit 1 INT0IF: INT0 External Interrupt Flag bit 
+;	1 = The INT0 external interrupt occurred (must be cleared in software) 
+;	0 = The INT0 external interrupt did not occur 
+;bit 0 RBIF: RB Port Change Interrupt Flag bit 
+;	1 = At least one of the RB7:RB4 pins changed state (must be cleared in software) 
+;	0 = None of the RB7:RB4 pins have changed state
+;******************************************************************************
+
+d_intcon2	equ	B'00000000'
+
+;bit 7 RBPU: PORTB Pull-up Enable bit 
+;	1 = All PORTB pull-ups are disabled 
+;	0 = PORTB pull-ups are enabled by individual port latch values 
+;bit 6 INTEDG0:External Interrupt0 Edge Select bit 
+;	1 = Interrupt on rising edge 
+;	0 = Interrupt on falling edge 
+;bit 5 INTEDG1: External Interrupt1 Edge Select bit 
+;	1 = Interrupt on rising edge 
+;	0 = Interrupt on falling edge 
+;bit 4 INTEDG2: External Interrupt2 Edge Select bit 
+;	1 = Interrupt on rising edge 
+;	0 = Interrupt on falling edge 
+;bit 3 Unimplemented: Read as '0' 
+;bit 2 TMR0IP: TMR0 Overflow Interrupt Priority bit 
+;	1 = High priority 
+;	0 = Low priority 
+;bit 1 Unimplemented: Read as '0' 
+;bit 0 RBIP: RB Port Change Interrupt Priority bit 
+;	1 = High priority 
+;	0 = Low priority
+;******************************************************************************
+
+d_intcon3:	equ	B'00000000'
+
+;bit 7 INT2IP: INT2 External Interrupt Priority bit 
+;	1 = High priority 
+;	0 = Low priority 
+;bit 6 INT1IP: INT1 External Interrupt Priority bit 
+;	1 = High priority 
+;	0 = Low priority
+;bit 5 Unimplemented: Read as '0' 
+;bit 4 INT2IE: INT2 External Interrupt Enable bit 
+;	1 = Enables the INT2 external interrupt 
+;	0 = Disables the INT2 external interrupt
+;bit 3 INT1IE: INT1 External Interrupt Enable bit 
+;	1 = Enables the INT1 external interrupt 
+;	0 = Disables the INT1 external interrupt
+;bit 2 Unimplemented: Read as '0' 
+;bit 1 INT2IF: INT2 External Interrupt Flag bit 
+;	1 = The INT2 external interrupt occurred (must be cleared in software) 
+;	0 = The INT2 external interrupt did not occur 
+;bit 0 INT1IF: INT1 External Interrupt Flag bit 
+;	1 = The INT1 external interrupt occurred (must be cleared in software) 
+;	0 = The INT1 external interrupt did not occur
+;******************************************************************************
+
+d_rcon:		equ	B'00000000'
+
+;bit 7 IPEN: Interrupt Priority Enable bit 
+;	1 = Enable priority levels on interrupts 
+;	0 = Disable priority levels on interrupts (16CXXX Compatibility mode) 
+;bit 6-5 Unimplemented: Read as '0' 
+;bit 4 RI: RESET Instruction Flag bit For details of bit operation, see Register 4-3 
+;bit 3 TO: Watchdog Time-out Flag bit For details of bit operation, see Register 4-3 
+;bit 2 PD: Power-down Detection Flag bit For details of bit operation, see Register 4-3 
+;bit 1 POR: Power-on Reset Status bit For details of bit operation, see Register 4-3 
+;bit 0 BOR: Brown-out Reset Status bit For details of bit operation, see Register 4-3
+;******************************************************************************
+
+d_adcon1:           	equ   	b'00000000'	;AN4 D I/O; AN0,AN1,AN2,AN3 A/D
+
+;bit 7 TRIGSEL: Special Trigger Select bit
+;	1 = Selects the special trigger from CTMU
+;	0 = Selects the special trigger from CCP5
+;bit 6-4 Unimplemented: Read as ‘0’
+;bit 3-2 PVCFG<1:0>: Positive Voltage Reference Configuration bits
+;	00 = A/D V REF + connected to internal signal, AV DD
+;	01 = A/D V REF + connected to external pin, V REF +
+;	10 = A/D V REF + connected to internal signal, FVR BUF2
+;	11 = Reserved (by default, A/D V REF + connected to internal signal, AV DD )
+;bit 1-0 NVCFG<1:0>: Negative Voltage Reference Configuration bits
+;	00 = A/D V REF - connected to internal signal, AV SS
+;	01 = A/D V REF - connected to external pin, V REF -
+;	10 = Reserved (by default, A/D V REF - connected to internal signal, AV SS )
+;	11 = Reserved (by default, A/D V REF - connected to internal signal, AV SS )
+;******************************************************************************
+d_adcon2:           	equ   	b'10111111'	;
+
+;bit 7 ADFM: A/D Result Format Select bit
+;	1 = Right justified
+;	0 = Left justified
+;bit 6 Unimplemented: Read as ‘0’
+;bit 5-3 ACQT2:ACQT0: A/D Acquisition Time Select bits
+;	111 = 20 TAD
+;	110 = 16 TAD
+;	101 = 12 TAD
+;	100 = 8 TAD
+;	011 = 6 TAD
+;	010 = 4 TAD
+;	001 = 2 TAD
+;	000 = 0 TAD(1)
+;bit 2-0 ADCS2:ADCS0: A/D Conversion Clock Select bits
+;	111 = FRC (clock derived from A/D RC oscillator)(1)
+;	110 = FOSC/64
+;	101 = FOSC/16
+;	100 = FOSC/4
+;	011 = FRC (clock derived from A/D RC oscillator)(1)
+;	010 = FOSC/32
+;	001 = FOSC/8
+;	000 = FOSC/2
+;******************************************************************************
+d_pie1:	equ	b'00000001'	;Timer1 Int
+
+;bit 7 PSPIE(1): Parallel Slave Port Read/Write Interrupt Enable bit 
+;	1 = Enables the PSP read/write interrupt 
+;	0 = Disables the PSP read/write interrupt 
+;bit 6 ADIE: A/D Converter Interrupt Enable bit 
+;	1 = Enables the A/D interrupt 
+;	0 = Disables the A/D interrupt 
+;bit 5 RCIE: USART Receive Interrupt Enable bit 
+;	1 = Enables the USART receive interrupt 
+;	0 = Disables the USART receive interrupt 
+;bit 4 TXIE: USART Transmit Interrupt Enable bit 
+;	1 = Enables the USART transmit interrupt 
+;	0 = Disables the USART transmit interrupt 
+;bit 3 SSPIE: Master Synchronous Serial Port Interrupt Enable bit 
+;	1 = Enables the MSSP interrupt 
+;	0 = Disables the MSSP interrupt 
+;bit 2 CCP1IE: CCP1 Interrupt Enable bit 
+;	1 = Enables the CCP1 interrupt 
+;	0 = Disables the CCP1 interrupt 
+;bit 1 TMR2IE: TMR2 to PR2 Match Interrupt Enable bit 
+;	1 = Enables the TMR2 to PR2 match interrupt 
+;	0 = Disables the TMR2 to PR2 match interrupt 
+;bit 0 TMR1IE: TMR1 Overflow Interrupt Enable bit 
+;	1 = Enables the TMR1 overflow interrupt 
+;	0 = Disables the TMR1 overflow interrupt
+;******************************************************************************
+d_pie2			equ	b'00000000'
+
+;bit 7-5 Unimplemented: Read as '0' 
+;bit 4 EEIE: Data EEPROM/FLASH Write Operation Interrupt Enable bit 
+;	1 = Enabled 
+;	0 = Disabled 
+;bit 3 BCLIE: Bus Collision Interrupt Enable bit 
+;	1 = Enabled 
+;	0 = Disabled 
+;bit 2 LVDIE: Low Voltage Detect Interrupt Enable bit 
+;	1 = Enabled 
+;	0 = Disabled 
+;bit 1 TMR3IE: TMR3 Overflow Interrupt Enable bit 
+;	1 = Enables the TMR3 overflow interrupt 
+;	0 = Disables the TMR3 overflow interrupt 
+;bit 0 CCP2IE: CCP2 Interrupt Enable bit 
+;	1 = Enables the CCP2 interrupt 
+;	0 = Disables the CCP2 interrupt
+;******************************************************************************
+d_ipr1			equ	b'00000000'
+
+;bit 7 PSPIP(1): Parallel Slave Port Read/Write Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 6 ADIP: A/D Converter Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 5 RCIP: USART Receive Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 4 TXIP: USART Transmit Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 3 SSPIP: Master Synchronous Serial Port Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 2 CCP1IP: CCP1 Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 1 TMR2IP: TMR2 to PR2 Match Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 0 TMR1IP: TMR1 Overflow Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;******************************************************************************
+d_ipr2			equ	b'00000000'
+
+;bit 7-5 Unimplemented: Read as '0'
+;bit 4 EEIP: Data EEPROM/FLASH Write Operation Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 3 BCLIP: Bus Collision Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 2 LVDIP: Low Voltage Detect Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 1 TMR3IP: TMR3 Overflow Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;bit 0 CCP2IP: CCP2 Interrupt Priority bit
+;	1 = High priority
+;	0 = Low priority
+;##############################################################################
+;KONSTANDEN
+;##############################################################################
+;Daten fuer Timer1 = verschiedene Zeittimer
+;--------------------------------------------------------
+;........................................................
+kzeiteinht1	equ	d'10'				;10 mSek
+kpictakt	equ	D'16000'			;Taktfrequenz in kHz
+kt1teiler	equ	d'8'
+tmr1word	equ	(kpictakt/4 * kzeiteinht1) / kt1teiler; Registerberechnung
+;########################################################
+	if	tmr1word > 0xffff
+	error	"tmr1word zu gross!!!"
+	endif
+;########################################################
+ktmr1lconst	equ	LOW  (0-tmr1word)		;Registerkonstanden 
+ktmr1hconst	equ	HIGH (0-tmr1word)		;ausrechnen
+;::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+kzs3		equ	d'6000'		;6000 * 10mSek = 60Sek
+kadcmin		equ	d'500'		;ADC minimum fuer Match
+;ki2caddr	equ	0x3c		;
+ki2caddr	equ	0x78		;
+;##############################################################################
+;##############################################################################
+;:::::: Vectors ;::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+        org	0x0000			;Reset vector
+	goto	main
+        org	0x0008			;High priority interrupt vector
+	goto	interrupt1		;Trap
+        org	0x0018			;Low priority interrupt vector
+	goto	interrupt2		;Trap
+;##############################################################################
+;Sprung Tabellen
+;------------------------------------------------------------------------------
+;Funktion:	Wandlung BCDZahl unteres Nibbel in CWsignal
+;Eingang:	BCD in W unteres Nibbel
+;Ausgang:	entsprechendes Ascii-Zeichen in W
+;==============================================================================
+bcd2cw:					;
+;........................................
+dbcd2cw:				;
+;------------------------------------------------------------------------------
+;Funktion:	Wandlung BCDZahl unteres Nibbel in ASCIIzeichen
+;Eingang:	BCD in W unteres Nibbel
+;Ausgang:	entsprechendes Ascii-Zeichen in W
+;==============================================================================
+bcd2ascii_1b:				;
+	andlw	B'00001111'		;
+	movwf	tempindex		;
+	movlw	high(dbcd2hex)		;
+	movwf	TBLPTRH			;
+	movlw	low(dbcd2hex)		;
+indexlesen:				;
+	movwf	TBLPTRL			;
+	movf	tempindex,W		;
+	addwf	TBLPTRL,F		;
+	btfsc	STATUS,C		;
+	incf	TBLPTRH,F		;
+	bcf	INTCON,GIE		;
+	tblrd*				;
+	bsf	INTCON,GIE		;
+	movf	TABLAT,W		;
+	return				;
+;........................................
+dbcd2hex:				;
+	db	"0123456789ABCDEF"	;
+;--------------------------------------------------------------------------------
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifdef	oled5
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+;========================================
+;Makros zum Ansteuern OLED 128x64 0,96 Zoll
+;........................................
+i2c_ol_wrreg:	MACRO	wert		;
+		LD1	ebyte,wert	;
+		call	oled_putbyte	;
+		ENDM			;
+;::::::::::::::::::::::::::::::::::::::::
+i2c_ol_write:	MACRO	wert		;
+		MOVLF	wert,ebyte	;
+		call	oled_putbyte	;
+		ENDM			;
+;::::::::::::::::::::::::::::::::::::::::
+oled_command:	MACRO	wert		;
+	call	i2c_ol_start		;
+	i2c_ol_write	ki2caddr	;I2C Adresse	
+	i2c_ol_write	d'128'		;128:command
+	i2c_ol_write	wert		;	
+	call	i2c_ol_stop		;
+		ENDM			;
+;========================================
+;Umrechnen Char zu Adresse in Tabelle
+;........................................
+assciiaddr:				;
+	clrf	PRODL			;Multiplikation
+	clrf	PRODH			;Ergebnis loeschen
+	andlw	b'01111111'		;0..127
+	mullw	d'6'			;x6 Byte
+	MOVLF	d'6',olschleife+1	;Asc besteht aus 6 Byte 
+	movlw	low(fonttabelle)	;Tabellenanfang setzen
+	movwf	oledtemp+2		;
+	movlw	high(fonttabelle)	;
+	movwf	oledtemp+3		;
+	LD1	oledtemp,PRODL		;
+	LD1	oledtemp+1,PRODH	;
+	ADD2	oledtemp,oledtemp+2	;
+	LD1	TBLPTRL,oledtemp	;Index=Tabellenanf. + Index
+	LD1	TBLPTRH,oledtemp+1	;
+	return				;
+;========================================
+;Funktion Char doppelte groesse, 	;
+;alle Zeichen	HEX 0 - 0x7f		;
+;........................................
+oled2xchar:				;
+;........................................
+	rcall	assciiaddr		;
+char201:				;SCHLEIFE(1)
+	bcf	INTCON,GIE		;
+	tblrd*+				;  Byte aus ROM holen
+	bsf	INTCON,GIE		;
+	movf	TABLAT,W		;
+	LD1	olchar,WREG		;
+	call	oleddchar		;
+	decfsz	olschleife+1,F		;  naechstes Byte
+	bra	char201			;ENDE(1) nach x Byte
+	return				;
+;========================================
+;Funktion	NORMAL Char, alle Zeichen;
+;		HEX 0 - 0x7f		;
+;........................................
+oledchar:				;
+	rcall	assciiaddr		;
+char01:					;SCHLEIFE(1)
+	bcf	INTCON,GIE		;
+	tblrd*+				;  Byte aus ROM holen
+	bsf	INTCON,GIE		;
+	movf	TABLAT,W		;
+	i2c_ol_wrreg	WREG		;  in Display schreiben
+	decfsz	olschleife+1,F		;  naechstes Byte
+	bra	char01			;ENDE(1) nach x Byte
+	return				;
+;==================================================
+fonttabelle:
+;..................................................
+	db	0x00,0x00,0x00,0x00,0x00,0x00; 0x00
+;	db	0x00,0x3E,0x45,0x51,0x45,0x3E; 0x01
+	db	0xff,0xff,0xff,0xff,0xff,0xff; 0x01 gefuelltes Feld
+	db	0x00,0x3E,0x6B,0x6F,0x6B,0x3E; 0x02
+	db	0x00,0x1C,0x3E,0x7C,0x3E,0x1C; 0x03
+	db	0x00,0x18,0x3C,0x7E,0x3C,0x18; 0x04
+	db	0x00,0x30,0x36,0x7F,0x36,0x30; 0x05
+	db	0x00,0x18,0x5C,0x7E,0x5C,0x18; 0x06
+	db	0x00,0x00,0x00,0x00,0x00,0x00; 0x07
+	db	0x00,0x00,0x00,0x00,0x00,0x00; 0x08
+	db	0x00,0x00,0x00,0x00,0x00,0x00; 0x09
+	db	0x00,0x00,0x00,0x00,0x00,0x00; 0x0A
+	db	0x00,0x30,0x48,0x4A,0x36,0x0E; 0x0B
+	db	0x00,0x06,0x29,0x79,0x29,0x06; 0x0C
+	db	0x00,0x00,0x00,0x00,0x00,0x00; 0x0D
+	db	0x00,0x60,0x7E,0x0A,0x35,0x3F; 0x0E
+	db	0x00,0x2A,0x1C,0x36,0x1C,0x2A; 0x0F
+	db	0x00,0x00,0x7F,0x3E,0x1C,0x08; 0x10
+	db	0x00,0x08,0x1C,0x3E,0x7F,0x00; 0x11
+	db	0x00,0x14,0x36,0x7F,0x36,0x14; 0x12
+	db	0x00,0x00,0x5F,0x00,0x5F,0x00; 0x13
+	db	0x00,0x06,0x09,0x7F,0x01,0x7F; 0x14
+	db	0x00,0x22,0x4D,0x55,0x59,0x22; 0x15
+	db	0x00,0x60,0x60,0x60,0x60,0x00; 0x16
+	db	0x00,0x14,0xB6,0xFF,0xB6,0x14; 0x17
+	db	0x00,0x04,0x06,0x7F,0x06,0x04; 0x18
+	db	0x00,0x10,0x30,0x7F,0x30,0x10; 0x19
+	db	0x00,0x08,0x08,0x3E,0x1C,0x08; 0x1A
+	db	0x00,0x08,0x1C,0x3E,0x08,0x08; 0x1B
+	db	0x00,0x78,0x40,0x40,0x40,0x40; 0x1C
+;	db	0x00,0x08,0x3E,0x08,0x3E,0x08; 0x1D
+	db	0x00,0x4e,0x71,0x01,0x71,0x4e; 0x1D
+	db	0x00,0x30,0x3C,0x3F,0x3C,0x30; 0x1E
+	db	0x00,0x03,0x0F,0x3F,0x0F,0x03; 0x1F
+	db	0x00,0x00,0x00,0x00,0x00,0x00; 0x20 Leerzeichen
+	db	0x00,0x00,0x06,0x5F,0x06,0x00; 0x21 !
+	db	0x00,0x07,0x03,0x00,0x07,0x03; 0x22 "
+	db	0x00,0x24,0x7E,0x24,0x7E,0x24; 0x23 #
+	db	0x00,0x24,0x2B,0x6A,0x12,0x00; 0x24 
+	db	0x00,0x63,0x13,0x08,0x64,0x63; 0x25 %
+	db	0x00,0x36,0x49,0x56,0x20,0x50; 0x26 
+	db	0x00,0x00,0x07,0x03,0x00,0x00; 0x27 '
+	db	0x00,0x00,0x3E,0x41,0x00,0x00; 0x28 (
+	db	0x00,0x00,0x41,0x3E,0x00,0x00; 0x29 )
+	db	0x00,0x08,0x3E,0x1C,0x3E,0x08; 0x2A *
+	db	0x00,0x08,0x08,0x3E,0x08,0x08; 0x2B +
+	db	0x00,0x00,0xE0,0x60,0x00,0x00; 0x2C ,
+	db	0x00,0x08,0x08,0x08,0x08,0x08; 0x2D -
+	db	0x00,0x00,0x60,0x60,0x00,0x00; 0x2E .
+	db	0x00,0x20,0x10,0x08,0x04,0x02; 0x2F /
+	db	0x00,0x3E,0x51,0x49,0x45,0x3E; 0x30 0
+	db	0x00,0x00,0x42,0x7F,0x40,0x00; 0x31 1
+	db	0x00,0x62,0x51,0x49,0x49,0x46; 0x32 2
+	db	0x00,0x22,0x49,0x49,0x49,0x36; 0x33 3
+	db	0x00,0x18,0x14,0x12,0x7F,0x10; 0x34 4
+	db	0x00,0x2F,0x49,0x49,0x49,0x31; 0x35 5
+	db	0x00,0x3C,0x4A,0x49,0x49,0x30; 0x36 6
+	db	0x00,0x01,0x71,0x09,0x05,0x03; 0x37 7
+	db	0x00,0x36,0x49,0x49,0x49,0x36; 0x38 8
+	db	0x00,0x06,0x49,0x49,0x29,0x1E; 0x39 9
+	db	0x00,0x00,0x6C,0x6C,0x00,0x00; 0x3A :
+	db	0x00,0x00,0xEC,0x6C,0x00,0x00; 0x3B 
+	db	0x00,0x08,0x14,0x22,0x41,0x00; 0x3C <
+	db	0x00,0x24,0x24,0x24,0x24,0x24; 0x3D =
+	db	0x00,0x00,0x41,0x22,0x14,0x08; 0x3E >
+	db	0x00,0x02,0x01,0x59,0x09,0x06; 0x3F ?
+	db	0x00,0x3E,0x41,0x5D,0x55,0x1E; 0x40 @
+	db	0x00,0x7E,0x11,0x11,0x11,0x7E; 0x41 A
+	db	0x00,0x7F,0x49,0x49,0x49,0x36; 0x42 B
+	db	0x00,0x3E,0x41,0x41,0x41,0x22; 0x43 C
+	db	0x00,0x7F,0x41,0x41,0x41,0x3E; 0x44 D
+	db	0x00,0x7F,0x49,0x49,0x49,0x41; 0x45 E
+	db	0x00,0x7F,0x09,0x09,0x09,0x01; 0x46 F
+	db	0x00,0x3E,0x41,0x49,0x49,0x7A; 0x47 G
+	db	0x00,0x7F,0x08,0x08,0x08,0x7F; 0x48 H
+	db	0x00,0x00,0x41,0x7F,0x41,0x00; 0x49 I
+	db	0x00,0x30,0x40,0x40,0x40,0x3F; 0x4A J
+	db	0x00,0x7F,0x08,0x14,0x22,0x41; 0x4B K
+	db	0x00,0x7F,0x40,0x40,0x40,0x40; 0x4C L
+	db	0x00,0x7F,0x02,0x04,0x02,0x7F; 0x4D M
+	db	0x00,0x7F,0x02,0x04,0x08,0x7F; 0x4E N
+	db	0x00,0x3E,0x41,0x41,0x41,0x3E; 0x4F O
+	db	0x00,0x7F,0x09,0x09,0x09,0x06; 0x50 P
+	db	0x00,0x3E,0x41,0x51,0x21,0x5E; 0x51 Q
+	db	0x00,0x7F,0x09,0x09,0x19,0x66; 0x52 R
+	db	0x00,0x26,0x49,0x49,0x49,0x32; 0x53 S
+	db	0x00,0x01,0x01,0x7F,0x01,0x01; 0x54 T
+	db	0x00,0x3F,0x40,0x40,0x40,0x3F; 0x55 U
+	db	0x00,0x1F,0x20,0x40,0x20,0x1F; 0x56 V
+	db	0x00,0x3F,0x40,0x3C,0x40,0x3F; 0x57 W
+	db	0x00,0x63,0x14,0x08,0x14,0x63; 0x58 X
+	db	0x00,0x07,0x08,0x70,0x08,0x07; 0x59 Y
+	db	0x00,0x71,0x49,0x45,0x43,0x00; 0x5A Z
+	db	0x00,0x00,0x7F,0x41,0x41,0x00; 0x5B [
+	db	0x00,0x02,0x04,0x08,0x10,0x20; 0x5C \
+	db	0x00,0x00,0x41,0x41,0x7F,0x00; 0x5D ]
+	db	0x00,0x04,0x02,0x01,0x02,0x04; 0x5E ^
+	db	0x80,0x80,0x80,0x80,0x80,0x80; 0x5F
+;	db	0x00,0x00,0x06,0x09,0x09,0x06; 0x5F Grad
+	db	0x00,0x00,0x03,0x07,0x00,0x00; 0x60 `
+	db	0x00,0x20,0x54,0x54,0x54,0x78; 0x61 a
+	db	0x00,0x7F,0x44,0x44,0x44,0x38; 0x62 b
+	db	0x00,0x38,0x44,0x44,0x44,0x28; 0x63 c
+	db	0x00,0x38,0x44,0x44,0x44,0x7F; 0x64 d
+	db	0x00,0x38,0x54,0x54,0x54,0x08; 0x65 e
+	db	0x00,0x08,0x7E,0x09,0x09,0x00; 0x66 f
+	db	0x00,0x18,0xA4,0xA4,0xA4,0x7C; 0x67 g
+	db	0x00,0x7F,0x04,0x04,0x78,0x00; 0x68 h
+	db	0x00,0x00,0x00,0x7D,0x40,0x00; 0x69 i
+	db	0x00,0x40,0x80,0x84,0x7D,0x00; 0x6A j
+	db	0x00,0x7F,0x10,0x28,0x44,0x00; 0x6B k
+	db	0x00,0x00,0x00,0x7F,0x40,0x00; 0x6C l
+	db	0x00,0x7C,0x04,0x18,0x04,0x78; 0x6D m
+	db	0x00,0x7C,0x04,0x04,0x78,0x00; 0x6E n
+	db	0x00,0x38,0x44,0x44,0x44,0x38; 0x6F o
+	db	0x00,0xFC,0x44,0x44,0x44,0x38; 0x70 p
+	db	0x00,0x38,0x44,0x44,0x44,0xFC; 0x71 q
+	db	0x00,0x44,0x78,0x44,0x04,0x08; 0x72 r
+	db	0x00,0x08,0x54,0x54,0x54,0x20; 0x73 s
+	db	0x00,0x04,0x3E,0x44,0x24,0x00; 0x74 t
+	db	0x00,0x3C,0x40,0x20,0x7C,0x00; 0x75 u
+	db	0x00,0x1C,0x20,0x40,0x20,0x1C; 0x76 v
+	db	0x00,0x3C,0x60,0x30,0x60,0x3C; 0x77 w
+	db	0x00,0x6C,0x10,0x10,0x6C,0x00; 0x78 x
+	db	0x00,0x9C,0xA0,0x60,0x3C,0x00; 0x79 y
+	db	0x00,0x64,0x54,0x54,0x4C,0x00; 0x7A z
+	db	0x00,0x08,0x3E,0x41,0x41,0x00; 0x7B {
+	db	0x00,0x00,0x00,0x77,0x00,0x00; 0x7C |
+	db	0x00,0x00,0x41,0x41,0x3E,0x08; 0x7D }
+	db	0x00,0x02,0x01,0x02,0x01,0x00; 0x7E ~
+	db	0x00,0x3C,0x26,0x23,0x26,0x3C; 0x7F haus
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	endif
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+;==============================================================================
+;Math. Berechnungen
+;==============================================================================
+;========================================
+;kleinster Schritt C7=1000pF/64
+;::::::::::::::::::::::::::::::::::::::::
+bercgesamt:				;
+	call	math_clr_all		;
+	LD1	op1,cwert		;
+	call	int2float		;
+	call	opf2op1f		;
+	MOVLF	0x41,op2float+4		;kleinster C Schritt 15,625pF
+	MOVLF	0x7a,op2float+3		;
+	CLR3	op2float		;
+	call	mulfloat		;
+	LD5	cpf,op1float		;
+	call	testop1f		;
+	return				;
+;========================================
+;kleinster Schritt L7=4,4uH/64
+;::::::::::::::::::::::::::::::::::::::::
+berlgesamt:				;
+	call	math_clr_all		;
+	LD1	op1,lwert		;
+	call	int2float		;
+	call	opf2op1f		;
+	MOVLF	0x3d,op2float+4		;kleinster L Schritt 0,06875uH
+	MOVLF	0x8c,op2float+3		;
+	MOVLF	0xcc,op2float+2		;
+	MOVLF	0xcc,op2float+1		;
+	MOVLF	0xcd,op2float		;
+	call	mulfloat		;
+	LD5	luh,op1float		;
+	call	testop1f		;
+	return				;
+;========================================
+;Eingang Uvor, Wdg. Tandem.Koppler
+;Ausgang power
+;Faktor pro Wdg.
+;::::::::::::::::::::::::::::::::::::::::
+berpower:				;
+	LD2	op1,uvor		;
+	call	uint2b2float		;
+	call	opf2op1f		;
+	MOVLF	0x39,op2float+4		;0,00038175
+	MOVLF	0xc8,op2float+3		;
+	MOVLF	0x25,op2float+2		;
+	MOVLF	0x9e,op2float+1		;
+	MOVLF	0x1f,op2float		;
+	call	mulfloat		;
+	LD1	op1,wdg			;
+	call	uint1b2float		;
+	call	opf2op2f		;
+	call	mulfloat		;
+	call	op1f2op2f		;
+	call	mulfloat		;
+	call	k_50_op2f		;
+	call	divfloat		;
+	LD5	power,op1float		;power = (uvor * 0,00038175 * wdg)^2 / 50 Ohm
+	return				;
+;========================================
+;Eingang Uvor, Urueck
+;Ausgang SWR(float), SWRi(integer)
+;::::::::::::::::::::::::::::::::::::::::
+berswr:					;
+	clrf	mflag2			;mathe flag loeschen
+	MOVLF2	d'100',op1		;? uvor < 100
+	FGRF2	op1,uvor		;
+	bra	bswr01			;
+	CLR5	op1float		;1 SWR=0,0
+	bra	bswr02			;
+bswr01:					;
+	FGRF2	urueck,uvor		;? urueck > uvor
+	bra	bswr03			;
+	MOVLF	0x47,op1float+4		;1 swr = 99,99
+	MOVLF	0xc7,op1float+3		;
+	MOVLF	0xfa,op1float+2		;
+	MOVLF	0xe1,op1float+1		;
+	MOVLF	0x47,op1float		;
+	bra	bswr02			;
+bswr03:					;
+	LD2	op1,uvor		;0 SWR berechnen
+	call	uint2b2float		;
+	call	opf2op1f		;
+	call	op1f2r1f		;
+	LD2	op1,urueck		;
+	call	uint2b2float		;
+	call	opf2op2f		;
+	LD5	r2float,opfloat		;
+	call	r1f2op1f		;
+	call	subfloat		;
+	call	op1f2r3f		;
+	call	r1f2op1f		;
+	call	r2f2op2f		;
+	call	addfloat		;
+	call	r3f2op2f		;
+	call	divfloat		;swr = (uvor + urueck) / (uvor - urueck)
+bswr02:					;
+	LD5	swr,op1float		;swr als float
+	call	mulf100			;
+	call	float2int		;
+	LD2	swri,ergebnis		;swr als interger mit hunderstel
+	return				;
+;========================================
+;LCD Ausgaben
+;========================================
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifdef	oled5
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+;========================================
+lcreset:				;
+	bsf	bchargross		;
+	LCDStrp	treset1			;z1,"Reset!",0
+	call	strende			;
+	LCDStrp	treset2			;z2,"L=0 C=0",0
+	call	strende			;
+	LCDStrp	treset3			;z2,"L=0 C=0",0
+	call	strende			;
+	LCDStrp	treset4			;z2,"L=0 C=0",0
+	call	strende			;
+	bcf	bchargross		;
+	call	t1Sek			;
+	CLR5	swr			;swr=0
+	CLR2	swri			;swri=0
+	LD5	swrlast,swr		;swrlast=0	
+	LD5	swrmatch,swr		;swrmatch=0
+	LD5	powermatch,swr		;powermatch=0
+	MOVLF	d'1',lcvariante		;
+	clrf	lwert			;lwert=0
+	clrf	cwert			;cwert=0
+	call	ewritelcvds		;
+	call	relais_sch		;Relais schalten
+	call	LCDClear		;LCD loeschen
+	return				;
+;========================================
+lcdzeile1:				;
+	LCDStrp	tswr			;z1,"S",0
+	call	testuvor		;? test op Uvor > minimum
+	bc	lcdz101			;
+	call	lcdswrlife		;1 das momentane SWR anzeigen
+	bra	lcdz102			;
+lcdz101:				;0 kein TX in betrieb
+	call	lcdswrmatch		;  SWR vom letzten Match
+lcdz102:				;
+	call	strende			;
+	return				;
+;========================================
+lcdswrpw:				;
+	rcall	lcdzeile1		;
+	rcall	lcdzeile2		;
+	return				;
+;........................................
+lcdzeile2:				;
+	LCDStrp	tpower			;z1,"S",0
+	call	testuvor		;? test op Uvor > minimum
+	bc	lcdz201			;
+	call	berpower		;  die monentane Leistung anzeigen
+	call	lcdpower		;
+	bra	lcdz202			;
+lcdz201:				;0 kein TX in betrieb
+	call	lcdpowermatch		;  Leistung vom letzten Match
+lcdz202:				;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdswrlife:				;
+	LD5	op1float,swr		;
+	bra	lcdswr01		;
+;........................................
+lcdswrmatch:				;
+	LD5	op1float,swrmatch	;
+lcdswr01:				;
+	call	float2bcd		;
+	MOVLF	d'4',laenge		;
+	MOVLF	d'2',komma		;
+	goto	printfl			;
+;::::::::::::::::::::::::::::::::::::::::
+lcdpower:				;
+	LD5	op1float,power		;
+	bra	lcdp01			;
+;::::::::::::::::::::::::::::::::::::::::
+lcdpowermatch:				;
+	MOVLF2	0x3f80,op1		;
+	LD2	op2,swrmatch+3		;
+	FGRF2	op1,op2			;
+	bra	lcdp02			;
+	CLR5	op1float		;
+	call	float2bcd		;
+	MOVLF	d'3',laenge		;
+	MOVLF	d'2',komma		;
+	call	printfl			;
+	LCDStr	tmw			;
+	bra	lcdp99			;
+lcdp02:					;
+	LD5	op1float,powermatch	;
+lcdp01:					;
+	call	mulf1t			;
+	LD5	mwatt,op1float		;
+	call	wattnorm		;
+	call	lcdwatt3d		;
+lcdp99:					;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdanzeige:				;
+	bsf	bchargross		;
+	call	lcdzeile1		;
+	call	lcdzeile2		;
+	call	lcdzeile3		;
+	call	lcdzeile4		;
+	call	lcdvariante		;
+	bcf	bchargross		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdlcpFuH:				;
+	call	bercgesamt		;
+	call	berlgesamt		;
+	call	lcdl			;
+	call	LCDSpace		;
+	goto	lcdc			;
+;::::::::::::::::::::::::::::::::::::::::
+lcdzeile3:				;
+	btfss	blcdvar			;? blcdvar == 1
+	bra	lcdz301			;
+	movlw	z3			;Zeile 3
+	call	LCDPos			;
+	rcall	lcdl			;1 L in Masseinheit darstellen
+	bra	lcdz399			;
+lcdz301:				;
+	LCDStrp	tlwert			;
+	call	math_clr_all		;
+	LD1	op1,lwert		;
+	call	int2bcd			;
+	MOVLF	d'4',laenge		;
+	call	printfl			;
+lcdz399:				;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdlcwerte:				;
+	rcall	lcdzeile3		;
+lcdzeile4:				;
+	btfss	blcdvar			;? blcdvar == 1
+	bra	lcdz401			;
+	movlw	z4			;Zeile 4
+	call	LCDPos			;
+	rcall	lcdc			;1 C in Masseinheit darstellen
+	bra	lcdz499			;
+lcdz401:				;
+	LCDStrp	tcwert			;
+	call	math_clr_all		;
+	LD1	op1,cwert		;
+	call	int2bcd			;
+	MOVLF	d'4',laenge		;
+	call	printfl			;
+lcdz499:				;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdl:					;
+	call	berlgesamt		;
+	LD5	op1float,luh		;
+	call	float2bcd		;
+	MOVLF	d'3',laenge		;
+	MOVLF	d'2',komma		;
+	call	rundendezimal		;
+	call	printfl			;
+	LCDStr	tuh			;"uH",0
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdc:					;
+	call	bercgesamt		;
+	LD5	op1float,cpf		;
+	call	float2bcd		;
+	MOVLF	d'4',laenge		;
+	MOVLF	d'0',komma		;
+	call	rundendezimal		;
+	call	printfl			;
+	LCDStr	tpf			;"pF",0
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdimpedanz:				;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdwerte:				;
+	movlw	z2			;
+	call	LCDPos			;
+	movlw	a'C'			;
+	call	LCDChar			;
+	call	math_clr_all		;
+	LD1	op1,cwert		;
+	call	int2bcd			;
+	MOVLF	d'3',laenge		;
+	call	printfl			;
+	movlw	a'L'			;
+	call	LCDChar			;
+	call	math_clr_all		;
+	LD1	op1,lwert		;
+	call	int2bcd			;
+	MOVLF	d'3',laenge		;
+	call	printfl			;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdvariante:				;
+	FGLL	d'1',lcvariante		;L+
+	bra	lcdvar01		; C
+	LCDStrp	tv11			;
+	call	strende			;
+	LCDStrp	tv12			;
+	call	strende			;
+	bra	lcdvar02		; C
+lcdvar01:				;
+	tstfsz	lcvariante		;+L
+	bra	lcdvar02		;C
+	LCDStrp	tv21			;
+	call	strende			;
+	LCDStrp	tv22			;
+	call	strende			;
+lcdvar02:				;
+	return				;
+;========================================
+lcdadcvorz2:				;
+	movlw	z2			;
+	call	LCDPos			;
+	LD2	op1,uvorg		;
+	rcall	lcdadc01		;
+	call	LCDSpace		;
+	bra	lcdadcv01		;
+;........................................
+lcdadcrueck:				;
+	LCDStrp	tadcrueck		;z2,"ADCr:",0
+	LD2	op1,urueck		;
+	bra	lcdadc01		;
+lcdadcvor:				;
+	LCDStrp	tadcvor			;z1,"ADCv:",0
+lcdadcv01:				;
+	LD2	op1,uvor		;
+lcdadc01:				;
+	CLR3	op1+2			;
+	call	int2bcd			;
+	MOVLF	d'5',laenge		;
+	clrf	komma			;
+	call	printfint		;
+	call	strende			;
+	return				;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	else
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+;========================================
+lcreset:				;
+	bsf	bchargross		;
+	LCDStrp	treset1			;z1,"Reset!",0
+	call	strende			;
+	LCDStrp	treset2			;z2,"L=0 C=0",0
+	call	strende			;
+	bcf	bchargross		;
+	CLR5	swr			;swr=0
+	CLR2	swri			;swri=0
+	LD5	swrlast,swr		;swrlast=0	
+	LD5	swrmatch,swr		;swrmatch=0
+	LD5	powermatch,swr		;powermatch=0
+	MOVLF	d'1',lcvariante		;
+	clrf	lwert			;lwert=0
+	clrf	cwert			;cwert=0
+	call	ewritelcvds		;
+	call	relais_sch		;Relais schalten
+	call	LCDClear		;LCD loeschen
+	return				;
+;========================================
+lcdop1f:				;
+	movlw	z1			;
+	call	LCDPos			;
+	call	float2bcd		;
+	MOVLF	d'10',laenge		;
+	MOVLF	d'5',komma		;
+	call	printf			;
+	call	strende			;
+	call	t2Sek			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdop2f:				;
+	movlw	z2			;
+	call	LCDPos			;
+	call	op2f2op1f		;
+	call	float2bcd		;
+	MOVLF	d'10',laenge		;
+	MOVLF	d'5',komma		;
+	call	printf			;
+	call	strende			;
+	call	t2Sek			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdswrpw:				;
+	LCDStrp	tswr			;z1,"S",0
+	call	testuvor		;? test op Uvor > minimum
+	bc	lsw01			;
+	call	lcdswrlife		;1 das momentane SWR anzeigen
+	call	LCDSpace		;
+	call	berpower		;  die monentane Leistung anzeigen
+	call	lcdpower		;
+	bra	lsw02			;
+lsw01:					;0 kein TX in betrieb
+	call	lcdswrmatch		;  SWR vom letzten Match
+	call	LCDSpace		;
+	call	lcdpowermatch		;  Leistung vom letzten Match
+lsw02:					;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdswrlife:				;
+	LD5	op1float,swr		;
+	bra	lcdswr01		;
+;........................................
+lcdswrmatch:				;
+	LD5	op1float,swrmatch	;
+lcdswr01:				;
+	call	float2bcd		;
+	MOVLF	d'4',laenge		;
+	MOVLF	d'2',komma		;
+	goto	printfl			;
+;::::::::::::::::::::::::::::::::::::::::
+lcdpower:				;
+	LD5	op1float,power		;
+	bra	lcdp01			;
+;::::::::::::::::::::::::::::::::::::::::
+lcdpowermatch:				;
+	MOVLF2	0x3f80,op1		;
+	LD2	op2,swrmatch+3		;
+	FGRF2	op1,op2			;
+	bra	lcdp02			;
+	CLR5	op1float		;
+	call	float2bcd		;
+	MOVLF	d'3',laenge		;
+	MOVLF	d'2',komma		;
+	call	printfl			;
+	LCDStr	tmw			;
+	bra	lcdp99			;
+lcdp02:					;
+	LD5	op1float,powermatch	;
+lcdp01:					;
+	call	mulf1t			;
+	LD5	mwatt,op1float		;
+	call	wattnorm		;
+	call	lcdwatt3d		;
+lcdp99:					;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdanzeige:				;
+	call	lcdswrpw		;
+	call	lcdlcwerte		;
+	call	lcdvariante		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdlcpFuH:				;
+	call	bercgesamt		;
+	call	berlgesamt		;
+	call	lcdl			;
+	call	LCDSpace		;
+	goto	lcdc			;
+;::::::::::::::::::::::::::::::::::::::::
+lcdlcwerte:				;
+	btfss	blcdvar			;? blcdvar == 1
+	bra	lcdlcw01		;
+	movlw	z2			;Zeile 2
+	call	LCDPos			;
+	rcall	lcdlcpFuH		;1 L und C in Masseinheit darstellen
+	bra	lcdlcw99		;
+lcdlcw01:				;
+	LCDStrp	tlwert			;0
+	call	math_clr_all		;
+	LD1	op1,lwert		;
+	call	int2bcd			;
+	MOVLF	d'4',laenge		;
+	call	printfl			;
+	call	LCDSpace		;
+	LCDStrp	tcwert			;
+	call	math_clr_all		;
+	LD1	op1,cwert		;
+	call	int2bcd			;
+	MOVLF	d'4',laenge		;
+	call	printfl			;
+lcdlcw99:				;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdl:					;
+	LD5	op1float,luh		;
+	call	float2bcd		;
+	MOVLF	d'3',laenge		;
+	MOVLF	d'2',komma		;
+	call	rundendezimal		;
+	call	printfl			;
+	LCDStr	tuh			;"uH",0
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdc:					;
+	LD5	op1float,cpf		;
+	call	float2bcd		;
+	MOVLF	d'4',laenge		;
+	MOVLF	d'0',komma		;
+	call	rundendezimal		;
+	call	printfl			;
+	LCDStr	tpf			;"pF",0
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdimpedanz:				;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdwerte:				;
+	movlw	z2			;
+	call	LCDPos			;
+	movlw	a'C'			;
+	call	LCDChar			;
+	call	math_clr_all		;
+	LD1	op1,cwert		;
+	call	int2bcd			;
+	MOVLF	d'3',laenge		;
+	call	printfl			;
+	movlw	a'L'			;
+	call	LCDChar			;
+	call	math_clr_all		;
+	LD1	op1,lwert		;
+	call	int2bcd			;
+	MOVLF	d'3',laenge		;
+	call	printfl			;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdvariante:				;
+	FGLL	d'1',lcvariante		;L+
+	bra	lcdvar01		; C
+	LCDStrp	tv11			;
+	call	strende			;
+	LCDStrp	tv12			;
+	call	strende			;
+	bra	lcdvar02		; C
+lcdvar01:				;
+	tstfsz	lcvariante		;+L
+	bra	lcdvar02		;C
+	LCDStrp	tv21			;
+	call	strende			;
+	LCDStrp	tv22			;
+	call	strende			;
+lcdvar02:				;
+	return				;
+;========================================
+lcdadcvorz2:				;
+	movlw	z2			;
+	call	LCDPos			;
+	LD2	op1,uvorg		;
+	rcall	lcdadc01		;
+	call	LCDSpace		;
+	bra	lcdadcv01		;
+;........................................
+lcdadcrueck:				;
+	LCDStrp	tadcrueck		;z2,"ADCr:",0
+	LD2	op1,urueck		;
+	bra	lcdadc01		;
+lcdadcvor:				;
+	LCDStrp	tadcvor			;z1,"ADCv:",0
+lcdadcv01:				;
+	LD2	op1,uvor		;
+lcdadc01:				;
+	CLR3	op1+2			;
+	call	int2bcd			;
+	MOVLF	d'5',laenge		;
+	clrf	komma			;
+	call	printfint		;
+	call	strende			;
+	return				;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	endif
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+
+;============== Mainline program ========
+main:					;
+	call	bginit			;Initialize everything
+	call	clrram			;
+	call	atu_i2c_init		; I2C MSSP2 0x30
+	call	relais_clr		;Alle Relais aus
+	call	readflag1		;Flag1 lesen aus Eeprom
+;::::::::::::::::::::::::::::::::
+	ifdef	debug			;
+	endif				;
+;::::::::::::::::::::::::::::::::::::::::
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifdef	oled5
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	call	t1Sek			;Pause damit OLED zur Ruhe kommt
+	call	oledinit		;
+	oled_command	0xaf		;
+;	call	oledclear		;
+;	call	oledzeichensatz		;
+;	call	t2Sek			;
+	call	oledclear		;
+	LCDStrp	text1			;
+	call	strende			;
+	LCDStrp	text2			;
+	call	strende			;
+	LCDStrp	text3			;
+	call	strende			;
+	LCDStrp	text4			;
+	call	strende			;
+	call	t2Sek			;
+	call	oledclear		;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	else
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	call	LCDInit			;LCD init
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	endif
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	call	readwdg			;Windungen auf Messkoppler lesen aus Eeprom
+	call	ereadlcvds		;letztes Match lesen
+	call	relais_sch		;und Relais einstellen
+	MOVLF	d'30',zeitschlitz	;Task Zeitschlitz 1
+	MOVLF	d'4',zeitschlitz2	;Task Zeitschlitz 2
+main01:					;SCHLEIFE(1)
+	call	kmess			;
+;........................................
+main02:					;      === keine Frq Messung
+	call	tastenstatus		;  ? Tasten gedrueckt
+	btfss	STATUS,C		;
+	bra	main701			;  0 --BREAK Multitasking beginn
+	call	tasteneing		;  1 Tasteneingabe
+	FGLL	d'1',tastennr		;    ? Taste
+	bra	main0201		;
+	tstfsz	lwert			;    1 ? L==0 and C==0
+	bra	main020101		;
+	tstfsz	cwert			;
+	bra	main020101		;
+	bsf	bchargross		;
+	movlw	.1
+	movff	WREG,atu_state		; Tune Request an Host
+	call	mbefehl			;      1 mbefehl Match Voll
+	bcf	bchargross		;
+	bra	main0299		;
+main020101:				;
+	bsf	bchargross		;
+	movlw	.1
+	movff	WREG,atu_state		; Tune Request an Host
+	call	rbefehl			;      0 rbefehl ReMatch Nachtunen
+	bcf	bchargross		;
+	bra	main0299		;
+main0201:				;
+	FGLL	d'11',tastennr		;
+	bra	main0209		;
+	bsf	bchargross		;
+	call	lcreset			;    11 Alles auf 0 stellen
+	bcf	bchargross		;
+	bra	main0299		;
+main0209:				;
+	FGLL	d'21',tastennr		;
+	bra	main0212		;
+	call	setup			;    21 SETUP Einstellungen
+	call	LCDClear		;
+	bra	main0299		;
+main0212:				;
+main0299:				;
+	clrf	tastennr		;    Tastennr=0
+	bsf	blcdneu			;    LCD neu anzeigen
+;::::::::::::::::::::::::::::::::::::::::
+main701:				;=== Multitasking Beginn
+	decfsz	zeitschlitz,F		;  1 ? zsch2 == 0
+	bra	main702			;
+	MOVLF	d'31',zeitschlitz	;
+;::::::::::::::::::::::::::::::::::::::::
+main702:				;
+	FGLL	d'30',zeitschlitz	;  ? Zeitschlitz 30
+	bra	main703			;
+;::::::::::::::::::::::::::::::::::::::::
+main703:				;
+	FGLL	d'29',zeitschlitz	;  ? Zeitschlitz 29
+	bra	main704			;
+;::::::::::::::::::::::::::::::::::::::::
+main704:				;
+	FGLL	d'28',zeitschlitz	;  ? Zeitschlitz 28
+	bra	main705			;
+;::::::::::::::::::::::::::::::::::::::::
+main705:				;
+	FGLL	d'27',zeitschlitz	;  ? Zeitschlitz 27
+	bra	main706			;
+;::::::::::::::::::::::::::::::::::::::::
+main706:				;
+	FGLL	d'26',zeitschlitz	;  ? Zeitschlitz 26
+	bra	main707			;
+;::::::::::::::::::::::::::::::::::::::::
+main707:				;
+	FGLL	d'25',zeitschlitz	;  ? Zeitschlitz 25
+	bra	main708			;
+;::::::::::::::::::::::::::::::::::::::::
+main708:				;
+	FGLL	d'24',zeitschlitz	;  ? Zeitschlitz 24
+	bra	main709			;
+;::::::::::::::::::::::::::::::::::::::::
+main709:				;
+	FGLL	d'23',zeitschlitz	;  ? Zeitschlitz 23
+	bra	main710			;
+;::::::::::::::::::::::::::::::::::::::::
+main710:				;
+	FGLL	d'22',zeitschlitz	;  ? Zeitschlitz 23
+	bra	main711			;
+;::::::::::::::::::::::::::::::::::::::::
+main711:				;
+	FGLL	d'21',zeitschlitz	;  ? Zeitschlitz 22
+	bra	main712			;
+;::::::::::::::::::::::::::::::::::::::::
+main712:				;
+	FGLL	d'20',zeitschlitz	;  ? Zeitschlitz 21
+	bra	main713			;
+;::::::::::::::::::::::::::::::::::::::::
+main713:				;
+	FGLL	d'19',zeitschlitz	;  ? Zeitschlitz 20
+	bra	main714			;
+	decfsz	zeitschlitz2,F		;  1 ? zsch2 == 0
+	bra	main801			;
+	MOVLF	d'4',zeitschlitz2	;Task Zeitschlitz 2
+;::::::::::::::::::::::::::::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+main801:				;
+	FGLL	d'1',zeitschlitz2	;  ? Zeitschlitz2 1
+	bra	main802			;
+;	call	lcdadcvor		;
+	call	lcdanzeige		;
+;	call	lcdadcvorz2		;
+;::::::::::::::::::::::::::::::::::::::::
+main802:				;
+	FGLL	d'2',zeitschlitz2	;  ? Zeitschlitz2 2
+	bra	main803			;
+;	call	lcdadcrueck		;
+	call	berswr			;
+;::::::::::::::::::::::::::::::::::::::::
+main803:				;
+	FGLL	d'3',zeitschlitz2	;  ? Zeitschlitz2 3
+	bra	main804			;
+;::::::::::::::::::::::::::::::::::::::::
+main804:				;
+;::::::::::::::::::::::::::::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+main714:				;
+	FGLL	d'18',zeitschlitz	;  ? Zeitschlitz 19
+	bra	main715			;
+;::::::::::::::::::::::::::::::::::::::::
+main715:				;
+	FGLL	d'17',zeitschlitz	;
+	bra	main716			;
+;::::::::::::::::::::::::::::::::::::::::
+main716:				;
+	FGLL	d'16',zeitschlitz	;
+	bra	main717			;
+;::::::::::::::::::::::::::::::::::::::::0 kein read von LCV aus ext Eeprom wenn zs3 > 0
+main717:				;
+	FGLL	d'15',zeitschlitz	;
+	bra	main718			;
+;::::::::::::::::::::::::::::::::::::::::
+main718:				;
+main99:					;
+	goto	main01			;ENDE(1) endlos
+;========================================
+;Interrupt RB0 mit Tastatur setzen
+;::::::::::::::::::::::::::::::::::::::::
+tastenint:				;Interrupt der Abstimmung
+	call	tastenstatus		;mit der Taste
+	btfsc	STATUS,C		;
+	bsf	mstatus,tasteab		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+relais_clr:				;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+relais_sch:				;
+	btfsc	lwert,0			;
+	bsf	LATB,3			;
+	btfss	lwert,0			;
+	bcf	LATB,3			;
+	btfsc	lwert,1			;
+	bsf	LATA,2			;
+	btfss	lwert,1			;
+	bcf	LATA,2			;
+	btfsc	lwert,2			;
+	bsf	LATB,4			;
+	btfss	lwert,2			;
+	bcf	LATB,4			;
+	btfsc	lwert,3			;
+	bsf	LATA,3			;
+	btfss	lwert,3			;
+	bcf	LATA,3			;
+	btfsc	lwert,4			;
+	bsf	LATB,5			;
+	btfss	lwert,4			;
+	bcf	LATB,5			;
+	btfsc	lwert,5			;
+	bsf	LATA,5			;
+	btfss	lwert,5			;
+	bcf	LATA,5			;
+	btfsc	lwert,6			;
+	bsf	LATA,4			;
+	btfss	lwert,6			;
+	bcf	LATA,4			;
+	btfsc	lcvariante,0		;
+	bsf	LATC,0			;
+	btfss	lcvariante,0		;
+	bcf	LATC,0			;
+	btfsc	cwert,0			;
+	bsf	LATC,7			;
+	btfss	cwert,0			;
+	bcf	LATC,7			;
+	btfsc	cwert,1			;
+	bsf	LATC,3			;
+	btfss	cwert,1			;
+	bcf	LATC,3			;
+	btfsc	cwert,2			;
+	bsf	LATC,6			;
+	btfss	cwert,2			;
+	bcf	LATC,6			;
+	btfsc	cwert,3			;
+	bsf	LATC,2			;
+	btfss	cwert,3			;
+	bcf	LATC,2			;
+	btfsc	cwert,4			;
+	bsf	LATC,5			;
+	btfss	cwert,4			;
+	bcf	LATC,5			;
+	btfsc	cwert,5			;
+	bsf	LATC,1			;
+	btfss	cwert,5			;
+	bcf	LATC,1			;
+	btfsc	cwert,6			;
+	bsf	LATC,4			;
+	btfss	cwert,6			;
+	bcf	LATC,4			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+relaistest:				;
+	call	LCDClear		;
+	call	lcdlcv			;
+	MOVLF	d'7',schleife+2		;
+	MOVLF	d'1',lwert		;
+relte01:				;
+	rcall	relais_sch		;
+	call	t1Sek			;
+	call	lcdlcv			;
+	call	wbistaste		;
+	bcf	STATUS,C		;
+	rlcf	lwert,F			;
+	decfsz	schleife+2,F		;
+	bra	relte01			;
+	clrf	lwert			;
+	MOVLF	0,lcvariante		;
+	rcall	relais_sch		;
+	call	t1Sek			;
+	call	lcdlcv			;
+	call	wbistaste		;
+	MOVLF	1,lcvariante		;
+	rcall	relais_sch		;
+	MOVLF	d'7',schleife+2		;
+	MOVLF	d'1',cwert		;
+relte02:				;
+	rcall	relais_sch		;
+	call	t1Sek			;
+	call	lcdlcv			;
+	call	wbistaste		;
+	bcf	STATUS,C		;
+	rlcf	cwert,F			;
+	decfsz	schleife+2,F		;
+	bra	relte02			;
+	clrf	cwert			;
+	rcall	relais_sch		;
+	call	lcdlcv			;
+	call	t1Sek			;
+	call	LCDClear		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;==============================================================================
+;==============================================================================
+;Abfrage ob Tastenfeld gedrueckt ist
+;Ausgang	Taste gedrueckt: Bit Carry=1
+;		Taste nicht gedrueckt: Bit Carry=0
+;------------------------------------------------------------------------------
+tastenstatus:			;
+	bcf	STATUS,C	;
+	btfss	PORTB,0		;
+	bsf	STATUS,C	;
+	return			;
+;==============================================================================
+;Abfrage welche Taste im Tastenfeld gedrueckt ist
+;Ausgang	Tastennummer in tastennr
+;------------------------------------------------------------------------------
+tasteninput:			;
+	rcall	tastenstatus	;
+	bnc	tasteninput	;
+	movf	PORTB,W		;
+	andlw	b'00000001'	;
+	movwf	tastennr+1	;
+	call	t10mSek		;
+	movf	PORTB,W		;
+	andlw	b'00000001'	;
+	movwf	tastennr	;
+	FGLF1	tastennr,tastennr+1
+	bra	tasteninput	;
+	MOVLF	d'1',tastennr	;
+	return			;
+;::::::::::::::::::::::::::::::::
+tasteneing:			;
+	rcall	tasteninput	;
+	MOVLF	d'50',schleife	;
+teing001:			;SCHLEIFE(1)
+	call	t10mSek		;  warten
+	call	tastenstatus	;  ? Taste
+	bnc	teing04		;  1 --> BREAK weiter
+	decfsz	schleife,F	;
+	bra	teing001	;ENDE(1) nach 500mSek oder Taste los gelassen
+	call	LCDClear	;LCD loeschen
+	ADDK1	tastennr,d'10'	;tastennr = tastennr + 10
+	FGLL	d'11',tastennr	;? tastennr == 11
+	bra	teing02		;
+	bsf	bchargross	;
+	LCDStrp	treset1		;1 z1,"Reset!",0
+	call	strende		;
+	LCDStrp	treset2		;  z2,"L=0 C=0",0
+	call	strende		;
+	bcf	bchargross	;
+teing02:			;
+	call	t1Sek		;  warten 1 sek
+	MOVLF	d'100',schleife	;  neue Wartezeit
+teing002:			;SCHLEIFE(1)
+	call	t10mSek		;  warten
+	call	tastenstatus	;  ? Taste
+	bnc	teing04		;  1 --> BREAK weiter
+	decfsz	schleife,F	;
+	bra	teing002	;ENDE(1) nach 1000mSek oder Taste los gelassen
+	call	LCDClear	;LCD loeschen
+	ADDK1	tastennr,d'10'	;tastennr = tastennr + 10
+teing003:			;
+	FGLL	d'21',tastennr	;? tastennr == 21
+	bra	teing04		;
+	LCDStrp	tsetup		;1 z1,"==== SETUP =====",0 
+	call	strende			;
+teing04:			;===BREAK weiter
+	call	wkeinetaste	;warten bis keine Taste gedrueckt
+	return			;
+;::::::::::::::::::::::::::::::::
+tasteneings:			;
+	rcall	tasteninput	;
+	MOVLF	d'100',schleife	;
+teings001:			;SCHLEIFE(1)
+	call	t10mSek		;  warten
+	call	tastenstatus	;  ? Taste
+	bnc	teings02	;  1 --> BREAK weiter
+	decfsz	schleife,F	;
+	bra	teings001	;ENDE(1) nach 1000mSek oder Taste los gelassen
+	call	LCDClear	;
+	ADDK1	tastennr,d'10'	;tastennr = tastennr + 10
+	FGLL	d'11',tastennr	;? tastennr == 11
+	bra	teings02	;
+	LCDStrp	ttastelang	;1 z1,"Key long!!      ",0 
+	call	strende		;
+teings02:			;
+	call	t100mSek	;warten 100 mSek
+	call	wkeinetaste	;warten bis keine Taste gedrueckt
+	return			;
+;::::::::::::::::::::::::::::::::
+wbistaste:			;SCHLEIFE(1)
+	call	tastenstatus	;
+	bnc	wbistaste	;
+	goto	tasteneing	;ENDE(1) Taste gedrückt
+;::::::::::::::::::::::::::::::::
+wkeinetaste:			;SCHLEIFE(1)
+	call	tastenstatus	;
+	bc	wkeinetaste	;
+	return			;ENDE(1) keine Taste
+;::::::::::::::::::::::::::::::::
+;==============================================================================
+;Zeitschleife
+;1 Einheit= 1 mSek
+;Einsprung bei DELAY wird mit Wert in W gerechnet
+;-------------------------------------------------------------------------
+t5Sek:				;5 Sekunden
+	rcall	t2Sek		;3 + 2Sek.
+	rcall	t1Sek		;
+t2Sek:				;2 Sekunden
+	rcall	t1Sek		;1 + 1Sek
+t1Sek:				;1 Sekunde
+	rcall	t500mSek	;4 x 250mSek
+t500mSek:			;500 mSekunde
+	rcall	t250mSek	;2 x 250mSek
+t250mSek:			;250 mSekunden
+	rcall	t50mSek		;
+t200mSek:			;200 mSekunden
+	rcall	t100mSek		;
+t100mSek:			;100 mSekunden
+	rcall	t50mSek		;
+t50mSek:			;50 mSekunden
+	movlw	D'50'		;
+	bra	DELAY		;
+t40mSek:			;40 mSekunden
+	movlw	D'40'		;
+	bra	DELAY		;
+t30mSek:			;30 mSekunden
+	movlw	D'30'		;
+	bra	DELAY		;
+t20mSek:			;20 mSekunden
+	movlw	D'20'		;
+	bra	DELAY		;
+t10mSek:			;10 mSekunden
+	movlw	D'10'		;
+	bra	DELAY		;
+t5mSek:				;
+	movlw	D'5'		;
+	bra	DELAY		;
+t2mSek:				;
+	movlw	D'2'		;
+	bra	DELAY		;
+t1mSek:				;1 mSekunde
+	movlw	1		;1 mSek
+DELAY:				;
+; Delay code generated by PiKloops (Mi 2008-Jul-09 08:37:15)
+; Time Delay = 0.00100000s  with  Osc = 18.432 MHz
+
+	ifdef	debug		;Zeitschleife verkuerzen
+	return			;beim Simulieren
+	endif
+;................................
+;Takt 4 MHz
+;kcounterA	equ	d'75'
+;kcounterB	equ	d'2'
+;....................................................
+;Takt 18,432 MHz
+;kcounterA	equ	d'250'
+;kcounterB	equ	d'6'
+;....................................................
+;Takt 16 MHz
+kcounterA	equ	d'45'
+kcounterB	equ	d'6'
+;....................................................
+;Takt 20 MHz
+;kcounterA	equ	d'100'
+;kcounterB	equ	d'7'
+;....................................................
+;Takt 32 MHz
+;kcounterA	equ	d'100'
+;kcounterB	equ	d'11'
+;....................................................
+;Takt 64 MHz
+;kcounterA	equ	d'200'
+;kcounterB	equ	d'21'
+;....................................................
+
+	movwf	CounterC	;dazu von DL4JAL Sp. fuer mSek
+delay_0.001_sec			;
+	MOVLF	kcounterA,CounterA
+	MOVLF	kcounterB,CounterB
+delay_0.001_sec_loop		;
+	decfsz 	CounterA,1	;
+	bra 	delay_0.001_sec_loop 
+	decfsz 	CounterB,1	;
+	bra 	delay_0.001_sec_loop 
+	decfsz	CounterC,F	;
+	bra 	delay_0.001_sec	;
+	return			;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifdef	oled5
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+i2c_ol_start:				;
+	bsf	i2c_ol_scl		;
+	call	nop8			;
+	bsf	i2c_ol_sda		;
+	call	nop8			;
+	bcf	i2c_ol_sda		;
+	call	nop8			;
+	bcf	i2c_ol_scl		;
+	goto	nop8			;
+;========================================
+i2c_ol_stop:				;
+	bcf	i2c_ol_sda		;
+	call	nop8			;
+	bsf	i2c_ol_scl		;
+	call	nop8			;
+	bsf	i2c_ol_sda		;
+	goto	nop8			;
+;========================================
+oledinit:				;
+	rcall	i2c_ol_start		;
+	i2c_ol_write	ki2caddr	;I2C Adresse	
+	i2c_ol_write	0		;Continious mode, command	
+	i2c_ol_write	0xae		;SSD1306_DISPLAY_OFF
+
+	i2c_ol_write	0xd5		;SSD1306_SET_DISPLAY_CLOCK_DIV_RATIO
+	i2c_ol_write	0x80		;
+
+	i2c_ol_write	0xa8		;SSD1306_SET_MULTIPLEX_RATIO
+	i2c_ol_write	d'63'		;SSD1306_LCDHEIGHT - 1
+
+	i2c_ol_write	0xd3		;SSD1306_SET_DISPLAY_OFFSET
+	i2c_ol_write	0x00		;kein Offset
+
+	i2c_ol_write	0x40		;SSD1306_SET_START_LINE|0x00
+
+	i2c_ol_write	0x8d		;SSD1306_CHARGE_PUMP
+	i2c_ol_write	0x14		;
+
+	i2c_ol_write	0x81		;SSD1306_SET_CONTRAST_CONTROL
+	i2c_ol_write	0x8f		;
+
+	i2c_ol_write	0xd9		;SSD1306_SET_PRECHARGE_PERIOD
+	i2c_ol_write	0xf1		;
+
+	i2c_ol_write	0x20		;SSD1306_MEMORY_ADDR_MODE
+	i2c_ol_write	0x02		;
+
+	i2c_ol_write	0x21		;set column range
+	i2c_ol_write	0x0		;column start
+	i2c_ol_write	d'127'		;column stop
+
+	i2c_ol_write	0x2e		;SSD1306_DEACTIVATE_SCROLL
+	btfsc	boleddrehen
+	bra	olinit01
+	i2c_ol_write	0xa1		;Display gedreht 0xa1
+	i2c_ol_write	0xc8		;Display gedreht 0xc8
+	bra	olinit02
+olinit01:				;
+	i2c_ol_write	0xa0		;Display normal 0xa0
+	i2c_ol_write	0xc0		;Display normal 0xc0
+olinit02:				;
+	i2c_ol_write	0xda		;COM Pins configure
+	i2c_ol_write	0x12		;0x12 for x64
+
+	i2c_ol_write	0xdb		;SSD1306_SETVCOMDETECT
+	i2c_ol_write	0x40		;
+
+	i2c_ol_write	0xa4		;SSD1306_DISPLAYALLON_RESUME
+
+	i2c_ol_write	0xa6		;SSD1306_NORMALDISPLAY
+	rcall	i2c_ol_stop		;
+	goto	t100mSek		;etwas warten
+;========================================
+;OLED loeschen
+;Zeile 0 bis 7, je 128 Spalten 
+;mit 0 beschreiben
+;::::::::::::::::::::::::::::::::::::::::
+LCDClear:				;
+oledclear:				;
+	clrf	olschleife+1		;beginnent mit Zeile 0
+olclr02:				;SCHLEIFE(2)
+	MOVLF	d'128',olschleife	;  128 Spalten beschreiben 
+	LD1	WREG,olschleife+1	;  Zeile
+	rcall	oledaddr		;  adressieren
+olclr01:				;  SCHLEIFE(1)
+	i2c_ol_write	0		;    Display beschreiben
+	decfsz	olschleife,F		;  ENDE(1) 128 mal
+	bra	olclr01			;
+	ADDK1	olschleife+1,d'20'	;  Zeile++
+	FGRL	d'140',olschleife+1	;  ? Zeile == 8 BREAK
+	bra	olclr02			;ENDE(2) Zeile 0 bis 7
+	goto	i2c_ol_stop		;Abschluss
+;========================================
+;Funktion gesamten Zeichensatz darstellen
+;::::::::::::::::::::::::::::::::::::::::
+oledzeichensatz:			;
+	MOVLF	d'8',schleife+3		;8 Zeilen
+	clrf	schleife+2		;Zeile 0
+	clrf	schleife+1		;Asscii 0
+olstr02:				;SCHLEIFE(1)
+	LD1	WREG,schleife+2		;  Adresse von Zeile einstellen
+	rcall	oledaddr		;
+	MOVLF	d'21',schleife		;  20 Zeichen pro Zeile
+olstr01:				;  SCHLEIFE(2)
+	LD1	WREG,schleife+1		;    auf OLED
+	call	oledchar		;    ausgeben
+	incf	schleife+1,F		;    Asscii++
+	btfsc	schleife+1,7		;    ? Asscii > 127
+	bra	olstr99			;    1 -->BREAK ENDE
+	decfsz	schleife,F		;  ENDE(2) nach 20 Zeichen
+	bra	olstr01			;
+	rcall	i2c_ol_stop		;  I2C stop
+	ADDK1	schleife+2,d'20'	;  naechste Zeile Zeile+=20Spalten
+	decfsz	schleife+3,F		;ENDE(1) nach 8 Zeilen
+	bra	olstr02			;
+olstr99:				;===ENDE
+	LCDStrp	tzeichensatz		;z8,"-- Asscii 0..127 ---",0
+	goto	strende			;
+;========================================
+;Funktion 1 Byte vom Zeichensatz
+;auseinander ziehen oberes und unteres
+;Nibble wird zu eine Byte gestreckt
+;::::::::::::::::::::::::::::::::::::::::
+oleddchar:				;
+	movwf	op1			;
+	btfsc	oledpage,0		;
+	bra	oldc01			;
+	bsf	op2,7			;
+	btfss	op1,3			;
+	bcf	op2,7			;
+	bsf	op2,6			;
+	btfss	op1,3			;
+	bcf	op2,6			;
+	bsf	op2,5			;
+	btfss	op1,2			;
+	bcf	op2,5			;
+	bsf	op2,4			;
+	btfss	op1,2			;
+	bcf	op2,4			;
+	bsf	op2,3			;
+	btfss	op1,1			;
+	bcf	op2,3			;
+	bsf	op2,2			;
+	btfss	op1,1			;
+	bcf	op2,2			;
+	bsf	op2,1			;
+	btfss	op1,0			;
+	bcf	op2,1			;
+	bsf	op2,0			;
+	btfss	op1,0			;
+	bcf	op2,0			;
+	bra	oldc02			;
+oldc01:					;
+	bsf	op2,7			;
+	btfss	op1,7			;
+	bcf	op2,7			;
+	bsf	op2,6			;
+	btfss	op1,7			;
+	bcf	op2,6			;
+	bsf	op2,5			;
+	btfss	op1,6			;
+	bcf	op2,5			;
+	bsf	op2,4			;
+	btfss	op1,6			;
+	bcf	op2,4			;
+	bsf	op2,3			;
+	btfss	op1,5			;
+	bcf	op2,3			;
+	bsf	op2,2			;
+	btfss	op1,5			;
+	bcf	op2,2			;
+	bsf	op2,1			;
+	btfss	op1,4			;
+	bcf	op2,1			;
+	bsf	op2,0			;
+	btfss	op1,4			;
+	bcf	op2,0			;
+oldc02:					;
+	i2c_ol_wrreg	op2		;
+	i2c_ol_wrreg	op2		;
+	return				;
+;========================================
+;Funktion 1 Byte an I2C ausgeben
+;::::::::::::::::::::::::::::::::::::::::
+oled_putbyte:				;
+	MOVLF	d'8',olschleife+2	;
+	bcf	STATUS,C		;
+olpb03:					;SCHLEIFE(1)
+	rlcf	ebyte,F			;  ebyte nach links schieben
+	btfss	STATUS,C		;  ? Carry
+	bra	olpb01			;
+	bsf	i2c_ol_sda		;  1 SDA=1
+	bra	olpb02			;
+olpb01:					;
+	bcf	i2c_ol_sda		;  0 SDA=0
+olpb02:					;
+	call	nop8			;
+	bsf	i2c_ol_scl		;  SCL=1 
+	call	nop8			;  uebernahme
+	bcf	i2c_ol_scl		;  SCL=0
+	call	nop8			;
+	decfsz	olschleife+2,F		;ENDE(1) nach 8 Bit
+	bra	olpb03			;
+	call	nop8			;
+	bsf	tris_ol_sda		;SDA umschalten auf input
+	call	nop8			;
+	bsf	i2c_ol_scl		;SCK=1
+	call	nop8			;
+	bcf	boledack		;
+	btfsc	i2c_ol_sda		;? ACK
+	bsf	boledack		;1 NOACK
+	bcf	i2c_ol_scl		;0 ACK
+	call	nop8			;SCL=0
+	bcf	tris_ol_sda		;SDA umschalten auf output
+	bcf	i2c_ol_sda		;SDA=0 sonst flackert
+	bcf	i2c_ol_scl		;SCL=0 das Display
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+nop8:					;
+	nop				;
+	nop				;
+	nop				;
+	nop				;
+nop4:					;
+	nop				;
+	nop				;
+nop2:					;
+	nop				;
+	nop				;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;----------------------------------------
+LCDStringp:				;Zuerst Position festlegen
+	bcf	INTCON,GIE		;
+	tblrd	*+			;als erstes LCD-Position laden
+	bsf	INTCON,GIE		;
+	movf	TABLAT,W		;und an LCD die Cursorposition
+	rcall	LCDPos			;geben
+LCDString:				;Dann String ausgeben
+LCDStr02:				;SCHLEIFE(1)
+	bcf	INTCON,GIE		;
+	tblrd	*+			;  Zeichen aus Code holen
+	bsf	INTCON,GIE		;
+	movf	TABLAT,W		;  Zeichen
+	bz	LCDStr01		;
+	rcall	LCDChar			;  an LCD ausgeben
+	bra	LCDStr02		;ENDE(1) wenn Zeichen = 0
+LCDStr01:				;
+	return				;
+;----------------------------------------
+;========================================
+;Funktion String Beendet
+;::::::::::::::::::::::::::::::::::::::::
+strende:				;
+	btfsc	bchargross		;? kleine Zeichen
+	bra	stre02			;
+	movf	olpos,W			;1 zuerst die Position
+	rcall	oledaddr		;  berechnen und einstellen
+	lfsr	2,oledbuf		;  Stringpointer an den Anfang
+stre01:					;  SCHLEIFE(1)
+	LD1	WREG,POSTINC2		;    Zeichen holen
+	movf	WREG,F			;    ? Zeichen == 0
+	bz	stre99			;    1 BREAK--->ENDE
+	call	oledchar		;    0 Zeichen besteht aus 6 Byte, ausgeben
+	bra	stre01			;  ENDE(1) Zeichen == 0 Stringende
+;........................................
+stre02:					;0 grosse Zeichen
+	movf	olpos,W			;  
+	rcall	oledaddr2		;  gerade Zeile ausrechnen
+	lfsr	2,oledbuf		;  Stringpointer an anfang
+stre03:					;  SCHLEIFE(1)
+	LD1	WREG,POSTINC2		;    Zeichen holen
+	movf	WREG,F			;    ? Zeichen == 0
+	bz	stre04			;    1 BREAK-->String unteres Nibble
+	call	oled2xchar		;      oberers Nibble erweiter als Byte 2x ausgeben
+	bra	stre03			;  ENDE(1) Zeichen == 0 Stringende
+stre04:					;===String unteres Nibble
+	movf	olpos,W			;  ungerade folgende Zeile 
+	rcall	oledaddr3		;  ausrechnen Spalte bleibt
+	lfsr	2,oledbuf		;  Stringpointer an anfang
+stre05:					;  SCHLEIFE(1)
+	LD1	WREG,POSTINC2		;    Zeichen holen
+	movf	WREG,F			;    ? Zeichen == 0
+	bz	stre99			;    1 BREAK-->ENDE
+	call	oled2xchar		;    0 unteres Nibble erweiter als Byte 2x ausgeben
+	bra	stre05			;  ENDE(1) Zeichen == 0 Stringende 
+stre99:					;===ENDE
+	return				;
+;========================================
+LCDPos:					;
+	movwf	olpos			;Position merken in olpos
+	lfsr	2,oledbuf		;Ram String loeschen
+	MOVLF	d'25',schleife		;25 Zeichen
+lcdpos01:				;SCHLEIFE(1)
+	clrf	schleife+1		;  0
+	LD1	POSTINC2,schleife+1	;  in Ram schreiben
+	decfsz	schleife,F		;ENDE(1) nach 25 Zeichen
+	bra	lcdpos01		;
+	lfsr	2,oledbuf		;Pointer
+	LD1	LFSRL_text,FSR2L	;merken für
+	LD1	LFSRH_text,FSR2H	;LCDChar Funktion
+	return				;
+;========================================
+oledaddr_t1:				;
+	movwf	olpos			;Zeile merken
+	call	math_clr_all		;
+	LD1	op1,olpos		;
+	MOVLF	d'20',op2		;Zeile= oledpage/20
+	call	divint			;
+	LD1	oledpage,op1		;
+	ADD1	oledpage,oledpage	;Zeile+=Zeile
+	LD5	op1,op2			;Column= Rest*6
+	call	math_clr_op2		;
+	MOVLF	d'12',op2		;
+	call	mulint			;
+	call	math_clr_op2		;
+	MOVLF	d'16',op2		;Column / 16
+	call	divint			;
+	LD1	oledcolumn+1,op1	;Column High
+	LD1	oledcolumn,op2		;Column Low
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+oledaddr3:				;
+	rcall	oledaddr_t1		;
+	incf	oledpage,F		;Zeile ungerade
+	bra	oledaddrset		;
+;::::::::::::::::::::::::::::::::::::::::
+oledaddr2:				;
+	rcall	oledaddr_t1		;Zeile gerade
+	bra	oledaddrset		;
+;::::::::::::::::::::::::::::::::::::::::
+oledaddr:				;
+	movwf	olpos			;Zeile/Spalte merken
+	call	math_clr_all		;
+	LD1	op1,olpos		;
+	MOVLF	d'20',op2		;Zeile = olpos/20
+	call	divint			;
+	LD1	oledpage,op1		;
+	LD5	op1,op2			;Spalte = Rest(olpos/20) *6
+	call	math_clr_op2		;
+	MOVLF	d'6',op2		;
+	call	mulint			;
+	call	math_clr_op2		;
+	MOVLF	d'16',op2		;Spalte(High) = Spalte / 16
+	call	divint			;
+	LD1	oledcolumn+1,op1	;Spalte High
+	LD1	oledcolumn,op2		;Rest der Division = Spalte Low
+oledaddrset:				;
+	rcall	i2c_ol_start		;Start
+	i2c_ol_write	ki2caddr	;I2C Adresse
+	i2c_ol_write	0		;cmd Befehl
+	ADDK1	oledpage,0xb0		;Zeile += 0xb0
+	i2c_ol_wrreg	oledpage	;Zeile schreiben
+	i2c_ol_wrreg	oledcolumn	;Lower Nibble Spalte 0..15
+	ADDK1	oledcolumn+1,0x10	;High Nibble+= 0x10
+	i2c_ol_wrreg	oledcolumn+1	;High Nibble Spalte 
+	rcall	i2c_ol_start		;neuer Start
+	i2c_ol_write	ki2caddr	;I2C Adresse
+	i2c_ol_write	0x40		;ins Display schreiben
+	return				;
+;========================================
+;Ausgabe eines Char in den Ram
+;----------------------------------------
+LCDChar:				;
+	LD1	FSR2L,LFSRL_text	;gemerkten Pointer
+	LD1	FSR2H,LFSRH_text	;holen
+	LD1	POSTINC2,WREG		;Zeichen in Ram schreiben
+	LD1	LFSRL_text,FSR2L	;Pointer wieder
+	LD1	LFSRH_text,FSR2H	;merken
+	return				;	
+;========================================
+;----------------------------------------
+LCDSpace:				;Leerzeichen ausgeben
+	movlw	a' '			;Leerzeichen
+	bra	LCDChar			;ausgeben
+;----------------------------------------
+LCDSpacel:				;
+	movwf	schleife		;Anzahl der Leerzeichen
+LCDSpacel01:				;SCHLEIFE(1)
+	rcall	LCDSpace		;  Leerzeichen ausgeben
+	decfsz	schleife,F		;ENDE(1) nach Anzahl der Leerzeichen
+	bra	LCDSpacel01		;
+	return				;
+;----------------------------------------
+LCDHEX:					;
+	movwf	LCDByte2		;Byte merken
+	swapf	LCDByte2,W		;Nibble drehen
+	call	bcd2ascii_1b		;hohes Nibble in HEX wandeln
+	rcall	LCDChar			;und ausgeben
+	movf	LCDByte2,W		;niedriges Nibble
+	call	bcd2ascii_1b		;in HEX wandel
+	bra	LCDChar			;und ausgeben
+;==============================================================================
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	else	
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+;===============================================================================
+;Initialisierung der LCD Anzeige
+;
+;==============================================================================
+;Function Set: 4 bit Datenbreite; 2 Zeilen
+ib1	equ	B'00100000'	;Function set 1. nibel 4.Bitmodus
+ib2	equ	B'10000000'	;Function set 2. nibel
+;==============================================================================
+;Entry Mode Set: increment, display shift
+; d7 d6 d5 d4 d3 d2 d1 d0
+;  0  0  0  0  0  1 I/D S
+; I/D 1= increment	0= decrement
+; S   1= display shift	0= display freeze
+ib3	equ	B'00000110'	;Bit1=I/D, Bit0=S
+;==============================================================================
+;Display on/off control: display on, cursor off , cursor not blink
+; d7 d6 d5 d4 d3 d2 d1 d0
+;  0  0  0  0  1  D  C  B
+; D	1= display on		0= display off
+; C	1= cursor on		0= cursor off
+; B	1= cursor blink		0= cursor not blink
+ib4	equ	B'00001100'	;Bit2=D, Bit1=C, Bit0=B
+;==============================================================================
+;Cursor Display shift: display shift, right shift
+; d7 d6 d5 d4 d3  d2 d1 d0
+;  0  0  0  1 S/C F/L *  *
+; S/C	1= display shift	0= cursor move
+; F/L	1= right shift		0= left shift
+ib5	equ	B'00010100'	;Bit3=S/C, Bit2=R/L
+;==============================================================================
+LCDInit:
+	call	initPCF8574		;
+	bsf	a_LCD_Bel		;
+	rcall	t100mSek		;min 100 mSek warten bevor 1. Byte geladen wird
+	movlw	0x30			;Funktion setzen
+	rcall	LCDAusgabe
+	rcall	t1mSek			;1 mSek warten
+	movlw	0x30			;Funktion setzen
+	rcall	LCDAusgabe
+	rcall	t1mSek			;1 mSek warten
+	movlw	0x30			;Funktion setzen
+	rcall	LCDAusgabe
+	rcall	t1mSek			;1 mSek warten
+	movlw	0x20			;Funktion setzen
+	rcall	LCDAusgabe
+	rcall	t10mSek			;10 mSek warten
+	movlw	b'00101001'		;4 BIT Mode, 5x8 dot, Zeichensatz Westeuropa
+;	movlw	b'00101000'		;4 BIT Mode, 5x8 dot, Zeichensatz Westeuropa
+	rcall	LCDCom			;
+	movlw	0x08			;display OFF
+	rcall	LCDCom			;
+	movlw	0x06			;not shifting, increment cursor
+	rcall	LCDCom			;
+	movlw	0x01			;clear display
+	rcall	LCDCom			;
+	movlw	0x02			;return home
+	rcall	LCDCom			;
+	movlw	0x0c			;display ON
+	rcall	LCDCom			;
+
+;	rcall	LCDDefSonderzeichen	;Sonderzeichen in die LCD laden 
+	call	t1Sek
+	rcall	lcdversion		;
+	goto	LCDClear		;LCD loeschen + Cursor auf null
+
+lcdversion:
+	rcall	LCDClear		;LCD loeschen + Cursor auf null
+	LCDStrp	text1			;(c) ausgeben
+	LCDStrp	text2			;
+	call	t1Sek			;
+	LCDStrp	text3			;
+	goto	t1Sek			;
+;==============================================================================
+;Ausgabe eines Char auf dem Display
+;RS  = 1
+;R/W = 0
+;------------------------------------------------------------------------------
+LCDChar:
+	movwf	LCDByte			;Byte merken
+	rcall	LCDRdy			;ob LCD bereit
+	bsf	a_LCD_RS		;RS einschalten
+	bcf	a_LCD_RW		;RW ausschalten
+;	bcf	a_LCD_E			;Enable ausschalten
+;	rcall	putPCF8574		;
+;	rcall	lnop4			;
+	movf	LCDByte,w		;
+	andlw	B'11110000'		;oberes Nibbel verwenden
+	rcall	LCDAusgabe		;zur LCD schicken
+	swapf	LCDByte,w		;unteres Nibbel laden vom gemerkten Byte
+	andlw	B'11110000'		;und zur LCD-Ausgabe vorbereiten
+	bra	LCDAusgabe		;call einsparen und an LCD ausgeben
+;##############################################################################
+;Funktion	LCD-Commandos zum definieren eines Sonderzeichens
+;Eingang	Adresse 0 bis 7 im W Register
+;		Bytes des Sonderzeichen im Programmspeicher TABLAT
+;Ausgang	Zeichen sind in LCD gespeichert
+;------------------------------------------------------------------------------
+LCDDefine:
+	movwf	LCDByte			;Byte merken
+	rlncf	LCDByte,F		;x 8 multiplizieren
+	rlncf	LCDByte,F		;
+	rlncf	LCDByte,F		;
+	rcall	LCDRdy			;ist LCD bereit
+	movf	LCDByte,w		;zuerst oberes Nibbel
+	iorlw	0x40			;Zeichenspeicher schreiben
+	rcall	LCDCom			;LCD Zeichenadresse festlegen
+	MOVLF	8,schleife		;8 Byte in LCD speichern
+LCDDef01:				;SCHLEIFE(1)
+	tblrd	*+			;  Programmspeicher lesen und INC
+	movf	TABLAT,W		;  Lesergebnis in W
+	rcall	LCDChar			;  und in LCD Speichern
+	decfsz	schleife,F		;
+	bra	LCDDef01		;END(1) 8 Byte geschrieben
+	return				;
+;------------------------------------------------------------------------------
+LCDDefSonderzeichen:
+	POINT	TabelleSonderzeichen	; Sonderzeichentabelle in TABPOINTER
+	MOVLF	8,schleife+1		;8 Sonderzeichen in LCD erzeugen
+	clrf	schleife+2		;Beginn bei Adresse 0
+LCDDefS01:				;SCHLEIFE(1)
+	movf	schleife+2,W		;  Adresse ins W
+	rcall	LCDDefine		;  und Darstellung in LCD schreiben 8 Byte
+	incf	schleife+2,F		;  Adresse + 1
+	decfsz	schleife+1,F		;  
+	bra	LCDDefS01		;ENDE(1) 8 komplette Chardarstellungen
+	return				;
+;------------------------------------------------------------------------------
+;Sonderzeichentabelle 
+TabelleSonderzeichen:
+Sonderzeichen1:
+	DB	b'00000',b'00000',b'00000',b'00000',b'00000',b'00000',b'00001',b'10101';
+Sonderzeichen2:
+	DB	b'00000',0,b'10000',b'10000',b'10000',b'00000',b'00001',b'10101';
+Sonderzeichen3:
+	DB	b'00000',0,b'10100',b'10100',b'10100',b'00000',b'00001',b'10101';
+Sonderzeichen4:
+	DB	b'00000',0,b'10101',b'10101',b'10101',b'00000',b'00001',b'10101';
+Sonderzeichen5:
+	DB	0,0,0,0,0,0,0,0							;
+Sonderzeichen6:
+	DB	0,0,0,0,0,0,0,0							;
+Sonderzeichen7:
+	DB	b'00000',b'00000',b'00000',b'11111',b'00100',b'00100',b'00100',b'00100';
+Sonderzeichen8:
+	DB	b'00000',b'00000',b'00000',b'11100',b'00100',b'00100',b'00100',b'00100';
+;------------------------------------------------------------------------------
+;Ausgabe eines LCD-Commandos zur Steuerung der LCD
+;RS  = 0
+;R/W = 0
+;------------------------------------------------------------------------------
+LCDCom:
+	movwf	LCDByte			;Byte merken
+	rcall	LCDRdy			;ist LCD bereit
+	bcf	a_LCD_RS		;RS ausschalten
+	bcf	a_LCD_RW		;RW ausschalten
+;	bcf	a_LCD_E			;Enable ausschalten
+	movf	LCDByte,W		;zuerst oberes Nibbel
+	andlw	B'11110000'		;
+	rcall	LCDAusgabe		;ausgeben
+	swapf	LCDByte,W		;und dann unteres Nibbel
+	andlw	B'11110000'		;ausgeben
+;------------------------------------------------------------------------------
+LCDAusgabe:
+	movwf	lcdbyte			;
+	btfsc	a_LCD_RS		;
+	bsf	lcdbyte,0		;
+	btfsc	a_LCD_RW		;
+	bsf	lcdbyte,1		;
+	btfsc	a_LCD_Bel		;
+	bsf	lcdbyte,3		;
+;------------------------------------------------------------------------------
+Enable:					;
+	bsf	lcdbyte,2		;
+	call	putPCF8574		;
+	call	nop100			;
+	bcf	lcdbyte,2		;LH Flanke uebernimmt LCD die 4 Bit
+	call	putPCF8574		;
+	call	nop100			;
+	return				;
+;------------------------------------------------------------------------------
+lnop4:					;
+	nop				;
+	nop				;
+	nop				;
+	nop				;
+	return				;
+;------------------------------------------------------------------------------
+;lesen des Statusbits der LCD-anzeige
+;BS  = 0
+;R/W = 1
+;------------------------------------------------------------------------------
+LCDRdy:
+	call	t5mSek
+	return				;
+;........................................
+	ifdef	debug			;Zeitschleife verkuerzen
+	return				;beim Simulieren
+	endif
+
+;	bsf	LCDPort,7
+	rcall	lnop4			;
+;	bsf	LCDTris,7		;Port vorbereiten zum Lesen
+	rcall	lnop4			;
+
+;	bcf	a_LCD_RS		;Status lesen aktivieren
+	rcall	lnop4			;
+;	bsf	a_LCD_RW
+	rcall	lnop4			;
+LCDRdy1:
+	rcall	lnop4			;
+;	bcf	LCDr
+	rcall	lnop4			;
+;	bsf	a_LCD_E
+	rcall	lnop4			;
+;	btfss	LCDPort,7
+;	bsf	LCDr
+	rcall	lnop4			;
+;	bcf	a_LCD_E
+	rcall	lnop4			;
+;	bsf	a_LCD_E
+	rcall	lnop4			;
+;	bcf	a_LCD_E
+	rcall	lnop4			;
+;	btfss	LCDr
+	bra	LCDRdy1
+;	bcf	LCDTris,7		;Port wieder zurueck
+;	bcf	a_LCD_RW
+	rcall	lnop4			;
+	return
+;
+;------------------------------------------------------------------------------
+LCDClear:
+	movlw	B'00000001'
+	bra	LCDCom
+;------------------------------------------------------------------------------
+LCDCursorHome:
+	movlw	B'00000010'
+	bra	LCDCom
+;------------------------------------------------------------------------------
+LCDCursorZeile1:
+	movlw	B'10000000'
+	bra	LCDCom
+;------------------------------------------------------------------------------
+LCDCursorZeile2:
+	movlw	B'11000000'
+	bra	LCDCom
+;------------------------------------------------------------------------------
+LCDPos:
+	iorlw	B'10000000'
+	bra	LCDCom
+;------------------------------------------------------------------------------
+LCDSpace:
+	movlw	' '
+	bra	LCDChar
+;------------------------------------------------------------------------------
+LCDSpacel:
+	movwf	schleife
+LCDSpacel01:
+	rcall	LCDSpace
+	decfsz	schleife,F
+	bra	LCDSpacel01
+	return
+;------------------------------------------------------------------------------
+LCDHEX:					;
+	movwf	LCDByte2		;
+	swapf	LCDByte2,W		;
+	call	bcd2ascii_1b		;
+	rcall	LCDChar			;
+	movf	LCDByte2,W		;
+	call	bcd2ascii_1b		;
+	bra	LCDChar			;
+;------------------------------------------------------------------------------
+LCDStringp:				;Zuerst Position festlegen
+	tblrd	*+			;als erstes LCD-Position laden
+	movf	TABLAT,W		;und an LCD die Cursorposition
+	rcall	LCDPos			;geben
+LCDString:				;Dann String ausgeben
+LCDStr02:				;SCHLEIFE(1)
+	tblrd	*+			;  Zeichen aus Code holen
+	movf	TABLAT,W		;  Zeichen
+	bz	LCDStr01		;
+	rcall	LCDChar			;  an LCD ausgeben
+	bra	LCDStr02		;ENDE(1) wenn Zeichen = 0
+LCDStr01:				;
+	return				;
+;========================================
+strende:				;
+	return				;
+;========================================
+;Ausgabe an PCF8574
+;........................................
+initPCF8574:				;
+	bcf	tris_scl		;
+	bcf	tris_sda		;
+	bcf	i2c_scl			;
+	bcf	i2c_sda			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+putPCF8574:				;
+	rcall	i2c_start		;
+	MOVLF	0x4e,ebyte		;
+	rcall	i2c_putbyte		;
+	LD1	ebyte,lcdbyte		;
+	rcall	i2c_putbyte		;
+	rcall	i2c_stop		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+i2c_start:				;
+	bsf	tris_scl		;
+	rcall	nop100			;
+	bsf	tris_sda		;
+	rcall	nop100			;
+	bcf	tris_sda		;
+	rcall	nop100			;
+	bcf	tris_scl		;
+	rcall	nop100			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+i2c_stop:				;
+	bcf	tris_sda		;
+	rcall	nop100			;
+	bsf	tris_scl		;
+	rcall	nop100			;
+	bsf	tris_sda		;
+	rcall	nop100			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+i2c_putbyte:				;
+	MOVLF	d'8',schleife		;
+i2cb03:					;SCHLEIFE(1)
+	rlcf	ebyte,F			;  BIT links schieben
+	btfsc	STATUS,C		;  ? high
+	bsf	tris_sda		;  1 SDA high
+	btfss	STATUS,C		;  ? low
+	bcf	tris_sda		;  1 SDA low
+	call	nop100			;
+	bsf	tris_scl		;  SCL high
+	rcall	nop100			;  warten
+	bcf	tris_scl		;  SCL low
+	rcall	nop100			;  warten
+	decfsz	schleife,F		;ENDE(1) nach 8 Bit
+	bra	i2cb03			;
+	bsf	tris_sda		;
+	call	nop100			;
+	bsf	tris_scl		;
+	call	nop100			;
+	bcf	tris_scl		;
+	call	nop100			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+nop100:					;
+nop8:					;
+	nop				;
+	nop				;
+	nop				;
+	nop				;
+nop4:					;
+	nop				;
+	nop				;
+nop2:					;
+	nop				;
+	nop				;
+	return				;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ENDIF	
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+;==============================================================================
+;==============================================================================
+;==============================================================================
+;::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+;;;;;; Initial subroutine ;::::::::::::::::::::::::::::::::::::::::;;;;;;;;;;;
+bginit:
+	movlb	0x0f			;
+;........................................
+;interner OSC 16MHz	7 = 1   Idle enable
+;		      6-4 = 011 1MHz, 100 2MHz, 101 4MHz, 110 8MHz, 111 16MHz
+;		      1-0 = 00  primary clock
+;........................................
+	MOVLF	b'01110000',OSCCON	;
+;........................................
+;PLL ein		6 = 1 PLL ein, 0 PLL aus
+;		      5-0 = 000000 frqtune mitte
+;........................................
+	MOVLF	b'0000000',OSCTUNE	;
+;::::::::::::::::::::::::::::::::::::::::::::::::
+;.......init PORTA.......................
+	clrf	PORTA			;
+	clrf	LATA			;
+	MOVLF	b'00000011',ANSELA	;
+	MOVLF	b'00000011',TRISA	;
+;.......init PORTB.......................
+	clrf	PORTB			;
+	clrf	LATB			;
+	MOVLF	b'00000000',ANSELB	;
+	MOVLF	b'00000111',TRISB	;
+;	MOVLF	b'11111111',WPUB	;
+;.......init PORTC.......................
+	clrf	PORTC			;
+	clrf	LATC			;
+	MOVLF	b'00000000',TRISC	;
+	MOVLF	b'00000000',ANSELC	;
+;.......init PORTD.......................
+        MOVLF	d_adcon1,ADCON1		;Enable PORTA & PORTE digital I/O pins
+        MOVLF	d_adcon2,ADCON2		;
+	MOVLF	d_rcon,RCON		;
+	MOVLF	d_intcon,INTCON		;
+	MOVLF	d_intcon2,INTCON2	;
+	MOVLF	d_intcon3,INTCON3	;
+	MOVLF	d_pie1,PIE1		;
+	MOVLF	d_pie2,PIE2		;
+	MOVLF	d_t0con,T0CON		;
+	MOVLF	d_t1con,T1CON		;
+	MOVLF	d_t2con,T2CON		;
+	MOVLF	d_t3con,T3CON		;
+	MOVLF	0,CCP1CON		;
+	MOVLF	0,CCP2CON		;
+	movlb	0			;
+;::::::::::::::::::::::::::::::::::::::::
+clrram:					;
+	clrf	schleife		;
+	lfsr	0,0			;
+init1:					;
+	clrf	POSTINC0		;RAM 0..0xff komplett loeschen
+	decfsz	schleife,F		;
+	bra	init1			;
+	MOVLF	d'4',schleife+1		;
+	lfsr	0,0x100			;
+init2:					;
+	clrf	POSTINC0		;RAM 0x100..0x400 komplett loeschen
+	decfsz	schleife,F		;
+	bra	init2			;
+	decfsz	schleife+1,F		;
+	bra	init2			;
+	return				;
+;VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV
+;A/D Wandlung
+;##############################################################################
+adst		equ	0x01
+kanalRA0	equ	adst | b'00000001'
+kanalRA1	equ	adst | b'00000101'
+kanalRA2	equ	adst | b'00001001'
+kanalRA3	equ	adst | b'00001101'
+kanalRA5	equ	adst | b'00010001'
+kanalRE0	equ	adst | b'00010101'
+kanalRE1	equ	adst | b'00011001'
+kanalRE2	equ	adst | b'00011101'
+#define		adfrei	ADCON0,1	
+;........................................
+umess1:					;
+	movlw	kanalRA1		;anal. kanal RA1
+	bra	umess			;
+umess0:					;
+	movlw	kanalRA0		; anal. kanal RA0
+umess:					;
+	movwf	ADCON0			; ... als Messeingang setzen
+	bsf	adfrei			;Start Messung
+ubme1:					;
+	btfsc	adfrei			;warten bis Messung beendet
+	bra	ubme1   		;Ergebnis in adresh und adresl
+	movff	ADRESH,messh		; 
+	movff	ADRESL,messl		; 
+	return				;
+;==============================================================================
+;Schreiben in Eeprom	
+;Eingang:	Addr in ee_addr
+;		Daten in ee_data
+;Ausgang:	Daten im Eeprom intern
+;==============================================================================
+ewrite:					;SCHLEIFE(1)
+	btfsc 	EECON1,WR 		;  WR abfragen ob vorheriger WR fertig
+	bra	ewrite			;ENDE(1) wr geloescht
+	movff 	ee_addr,EEADR		;Adresse holen
+	movff 	ee_data,EEDATA		;Daten holen
+	bcf 	EECON1, EEPGD 		;to Datamemory
+	bcf	EECON1, CFGS		;Access program FLASH or Data EEPROM memory
+	bsf 	EECON1, WREN 		;enable writes
+ew1:					;
+	bcf 	INTCON,GIE 		;disable interrupts
+	btfsc	INTCON,GIE		;
+	bra	ew1			;
+	movlw 	55h 			;
+	movwf 	EECON2 			;write 55h
+	movlw 	0aah 			;
+	movwf 	EECON2 			;write aah
+	bsf 	EECON1,WR 		;set wr bit to begin write
+	btfss	bintsperren		;? Ist Interrupt dauerhaft gesperrt
+	bsf 	INTCON, GIE 		;0 enable interrupts
+	bcf 	EECON1, WREN 		;disable writes	
+	return				;
+;==============================================================================
+;Lesen von Eeprom 
+;Eingang:	Addr in ee_addr
+;Ausgang:	Daten in w und in ee_data
+;==============================================================================
+eread:					;SCHLEIFE(1)
+	btfsc 	EECON1,WR 		;  WR abfragen ob vorheriger WR fertig
+	bra	eread			;ENDE(1) wr geloescht
+	movff	ee_addr,EEADR		;Adresse laden
+	bcf	EECON1,EEPGD		;von Datamemory
+	bcf	EECON1,CFGS		;Access program FLASH or Data EEPROM memory
+	bsf	EECON1,RD		;enable READ
+	movff	EEDATA,ee_data		;Daten holen und speichern
+	return				;
+;=========================================================================
+lewrite:			;
+lew01:				;SCHLEIFE
+	movff	POSTINC2,ee_data;  Byte in Eepromdaten laden
+	rcall	ewrite		;  und abspeichern
+	incf	ee_addr,F	;  eepromadr+1
+	decfsz	schleife,F	;ENDE schleife=0
+	bra	lew01		;
+	return			;
+;------------------------------------------------------------------------------
+leread:				;
+ler01:				;SCHLEIFE
+	rcall	eread		;  Byte aus Eeprom lesen
+	movff	ee_data,POSTINC2;  indirekt abspeichern
+	incf	ee_addr,F	;  eepromadr+1
+	decfsz	schleife,F	;ENDE schleife=0
+	bra	ler01		;
+	return			;
+;========================================
+;::::::::::::::::::::::::::::::::::::::::
+;Funktion: Wartezeit vor dem Messen
+;vztime = 0 je nach HW (CPU-Takt) 10mSek oder 20mSek
+;vztime = 1 je nach HW (CPU-Takt) 40mSek oder 50mSek
+;vztime = 2 100mSek
+;........................................
+ztime:					;
+	tstfsz	vztime			;? vztime == 0
+	bra	ztime01			;
+	call	t10mSek			;  1 10msek, HW2 (PIC18F46K22) Takt 64 MHz
+	bra	ztime99			;
+ztime01:				;
+	FGLL	d'1',vztime		;? vztime == 1
+	bra	ztime02			;
+	call	t40mSek			;  1 40 mSek, HW2 (PIC18F46K22) Takt 64 MHz
+	bra	ztime99			;
+ztime02:				;
+	FGLL	d'2',vztime		;? vztime == 2
+	bra	ztime03			;
+	call	t100mSek		;1 100mSek
+ztime03:				;
+ztime99:				;
+	return				;Funktion zuende
+;::::::::::::::::::::::::::::::::::::::::
+;Einfache Korrektur der Diodenkennlinie
+;Eingang	op1=A/D Wert
+;Ausgang	op1+Korrektur
+;op1 > 3700 = op1 - 150
+;op1 > 730  = op1 + 350
+;op1 > 100  = op1 + 260
+;op1 > 35   = op1 + 200
+;0p1 <= 35  = op1 + 50
+;........................................
+corrdiode:				;
+	movf	op1,F			;? op1 == 0
+	bnz	cod001			;
+	movf	op1+1,F			;
+	bnz	cod001			;
+	CLR2	op1			;1 op1 = 0
+	bra	cod99			;
+;........................................
+cod001:					;
+	MOVLF2	d'3700',op2		;
+	FGRF2	op1,op2			;
+	bra	cod01			;
+	MOVLF2	d'-150',op2+2		;
+	bra	cod98			;
+cod01:					;
+	MOVLF2	d'730',op2		;
+	FGRF2	op1,op2			;
+	bra	cod02			;
+	MOVLF2	d'350',op2+2		;
+	bra	cod98			;
+cod02:					;
+	MOVLF2	d'100',op2		;
+	FGRF2	op1,op2			;
+	bra	cod03			;
+	MOVLF2	d'260',op2+2		;
+	bra	cod98			;
+cod03:					;
+	MOVLF2	d'35',op2		;
+	FGRF2	op1,op2			;
+	bra	cod04			;
+	MOVLF2	d'200',op2+2		;
+	bra	cod98			;
+cod04:					;
+	MOVLF2	d'50',op2+2		;
+cod98:					;
+	ADD2	op1,op2+2		;
+cod99:					;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;Funktion: 32 Messungen am AD-Wandler 
+;von uvor und urueck, verschachtelt
+;Ergebnis in uvor, urueck 0..32736
+;........................................
+kmess:					;A/D Messung Vor und Rueck
+	MOVLF	d'32',schleife		;32 messungen
+	CLR2	uvor			;uvor = 0
+	CLR2	urueck			;urueck = 0
+kmess01:				;SCHLEIFE(1)
+	call	umess1			;  A/D Messung Kanal 0
+	ADD2	uvor,mess		;  addieren
+	call	umess0			;  A/D Messung Kanal 1
+	ADD2	urueck,mess		;  addieren
+	decfsz	schleife,F		;ENDE(1) schleife==0
+	bra	kmess01			;
+	LD2	uvorg,uvor		;
+	LD2	op1,uvor		;uvor korrigieren
+	rcall	corrdiode		;
+	LD2	uvor,op1		;
+	LD2	op1,urueck		;urueck korrigieren
+	rcall	corrdiode		;
+	LD2	urueck,op1		;
+	return				;Funktion zuende
+;::::::::::::::::::::::::::::::::::::::::
+;Funktion: einfaches Return Loss messen
+;interessant sind ist nur die Differenz
+;der ADC-Werte. Das geht am schnellsten.
+;Bei jeder Messung addiere ich 100, damit
+;kein negatives Ergebniss zufaellig entsteht
+;........................................
+kmessdiff:				;
+	rcall	ztime			;Wartezeit vor der Messung
+kmessdiff1:				;
+	rcall	kmess			;A/D Messung 32 verschachtelte Messungen
+	LD2	udiff,uvor		;udiff = Uvor - Urueck + 100
+	MOVLF2	(d'100'*d'32'),op1	;
+	ADD2	udiff,op1		;
+	SUB2	udiff,urueck		;
+	btfss	udiff+1,7		;? udiff negativ
+	bra	kmessd01		;
+	CLR2	udiff			;1 udiff = 0
+kmessd01:				;
+	return				;Funktion zuende
+;........................................
+;::::::::::::::::::::::::::::::::::::::::
+;Nach Abstimmung richtiges RLoss anzeigen
+lcdmswr:				;
+	call	lcdlcwerte		;Anzeigen LC
+	call	lcdvariante		;Variante
+	call	kmess			;neu messen  
+	call	berswr			;SWR berechnen
+	goto	lcdswrpw		;SWR anzeigen
+;........................................
+lcdlcv:					;
+	call	lcdlcwerte		;Werte von L und C anzeigen
+	call	lcdvariante		;LC Variante als pseudo-Grafik darstellen
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+cwertmal2:				;
+	tstfsz	cwert			;? cwert == 0
+	bra	cwm201			;
+	incf	cwert,F			;1 cwert++ (cwert=1)
+	bcf	STATUS,C		;  Carry = 0
+	bra	cwm202			;
+cwm201:					;
+	bcf	STATUS,C		;0 Carry clr
+	rlcf	cwert,F			;  cwert links schieben	(cwert=cwert+cwert)
+	btfsc	cwert,7			;  ? cwert > 127
+	bsf	STATUS,C		;  1 Carry=1
+cwm202:					;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lwertmal2:				;
+	tstfsz	lwert			;? lwert == 0
+	bra	lwm201			;
+	incf	lwert,F			;1 lwert++ (lwert=1)
+	bcf	STATUS,C		;  Carry = 0
+	bra	lwm202			;
+lwm201:					;
+	bcf	STATUS,C		;0 Carry clr
+	rlcf	lwert,F			;  lwert links schieben	(lwert=lwert+lwert)
+	btfsc	lwert,7			;  ? lwert > 127
+	bsf	STATUS,C		;  1 Carry=1
+lwm202:					;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;Neue ReMatchfunktion mit Flaechensuche
+;........................................
+rematchneu3:				;
+	call	LCDClear		;LCD loeschen
+	CLR2	udiff			;RLint loeschen
+	call	relais_sch		;Relais schalten
+	call	t10mSek			;etwas warten
+	call	kmessdiff		;erste Messung 
+	LD2	optudiff,udiff		;ist erstes optimum
+	LD2	optposLC,posLC		;auf optmimum Position
+	clrf	mstatus			;Tuner Status loeschen
+	clrf	vztime			;Schnelle Zwischenzeit bei "kmessdiff"
+	bsf	mstatus,swrmin		;bis SWR Minimum
+	call	lcdmswr			;SWR berechnen und anzeigen
+	call	setwrematch		;entsprechende Start und Endwerte setzen
+	bra	rematch3		;Einsprung Unterprogramm
+;::::::::::::::::::::::::::::::::::::::::
+;Neue Matchfunktion
+;Match mit 8x8 Bit-Verschiebung
+;........................................
+matchneu3:				;
+	call	LCDClear		;LCD loeschen
+	CLR2	udiff			;RLint loeschen
+	clrf	lwert			;L=0
+	clrf	cwert			;C=0
+	call	relais_sch		;Relais schalten
+	call	t10mSek			;etwas warten
+	call	kmessdiff		;erste Messung 
+	LD2	optudiff,udiff		;ist erstes optimum
+	LD2	optposLC,posLC		;auf optmimum Position
+	clrf	mstatus			;Tuner Status loeschen
+	clrf	vztime			;Schnelle Zwischenzeit bei "kmessdiff"
+	clrf	lwert			;L=0
+mn301:					;SCHLEIFE(1)
+	clrf	cwert			;  C=0
+mn302:					;  SCHLEIFE(2)
+	call	relais_sch		;    Relais schalten
+	call	tastenint		;    Unterbrechung mit Taste
+	call	kmessdiff		;    RLoss messen
+	FGRF2	udiff,optudiff		;    ? RL > RL alt
+	bra	mn303			;
+	LD2	optudiff,udiff		;    1 RL ist besser -> optimum
+	LD2	optposLC,posLC		;      auf optmimum Position
+mn303:					;
+	rcall	cwertmal2		;    C=C*2
+	bnc	mn302			;  ENDE(2) Überlauf von C
+;........................................
+	rcall	lwertmal2		;  L=L*2
+	bnc	mn301			;ENDE(1) Überlauf von L
+;........................................
+	btfss	mstatus,tasteab		;? Unterbrechung mit Taste
+	bra	mn3031			;
+	bsf	mstatus,txabbruch	;1 --> Abbruch
+	bra	mn399			;  --> BREAK Ende
+mn3031:					;
+	call	testuvor		;? < 0dBm TX ist aus
+	bnc	mn308			; 
+	bsf	mstatus,txabbruch	;1 --> TX ist aus
+	bra	mn399			;  --> BREAK Ende
+;........................................
+mn308:					;
+	LD2	posLC,optposLC		;gefundene optimale Position setzen
+	call	relais_sch		;Relais schalten
+	call	lcdmswr			;Messwerte RLoss  messen und anzeigen
+;........................................
+	call	setwertefirst		;Start- End- Werte setzen nach dem Vortunen mit Bit-Schiebung 
+;::::::::::::::::::::::::::::::::::::::::
+rematch3:				;Einsprung fuer ReMatch
+;::::::::::::::::::::::::::::::::::::::::
+	call	setstepwerte		;Schrittweite setzen (je nach Start, End)
+	call	lcdmswr			;LCD LC Werte und Variante
+mn304:					;SCHLEIFE(1)
+	call	submatch		;  Tunen verfeinert mit neuen Start-LC-Wert, End-LC-Wert
+	call	testuvor		;  ? < 0dBm (test ob TX aus)
+	bnc	mn310			;  0 --> weiter
+	bsf	mstatus,txabbruch	;  1 --> TX ist aus
+	bra	mn399			;    --> BREAK Ende
+;........................................
+mn310:					;  === weiter
+	btfsc	mstatus,erfolg		;  ? Match Erfolg (SWR < 1,2)
+	bra	mn399			;  1 --> BREAK Ende
+	FGLL	d'1',lstep		;  ? lstep==1 AND cstep==1
+	bra	mn305			;  0 --> weiter
+	FGLL	d'1',cstep		;
+	bra	mn305			;  0 --> weiter
+	bra	mn306			;  1 --> BREAK Schleife Ende (besser geht es nicht)
+mn305:					;  === Weiter
+mn307:					;
+	call	divstepwerte		;  Step-L und Step-C halbieren
+	call	setwerte8w		;  neue Start-LC-Wert, End-LC-Wert setzen (nach "submatch" und "Step-L und Step-C halbieren")
+	call	setstepwerte		;  Step anpassen (nach neuen Start, End)
+	call	lcdmswr			;  LCD LC Werte und Variante
+	bra	mn304			;ENDE(1) (lstep == 1 AND cstep == 1) OR TX=aus
+mn306:					;
+mn398:					;=== BREAK Ende
+	LD2	posLC,optposLC		;letzte optimale Position einstellen
+	call	relais_sch		;Relais schalten
+	call	t10mSek			;
+	call	lcdmswr			;Messen und Anzeigen Return Loss
+mn399:					;=== BREAK Ende
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;Macht mit LC-Start, End, L-Step und C-Step
+;........................................
+submatch:				;
+	LD1	r1float,cstart		;cstart merken in R1
+	LD1	cwert,cstart		;Startwert C setzen
+	LD1	lwert,lstart		;Startwert L setzen
+	call	relais_sch		;Relais schalten
+	call	kmessdiff		;erste Messung von RLoss
+	LD2	optudiff,udiff		;RLoss wird vorgegebenes optimum
+	LD2	optposLC,posLC		;LCV wird vorgegebenes optmimum
+subm01:					;SCHLEIFE(1)
+	LD1	lwert,lstart		;  lwert=lstart
+	LD1	cstart,r1float		;  cstart von vorn setzen, cstart = R1
+subm02:					;  SCHLEIFE(2)
+	LD1	cwert,cstart		;    cwert=cstart
+	call	tastenint		;    Unterbrechung mit Taste
+	call	relais_sch		;    Relais schalten
+	call	kmessdiff		;    Messung von RLoss
+	FGRF2	udiff,optudiff		;    ? RLoss > RLoss optimum
+	bra	subm03			;
+	LD2	optudiff,udiff		;    1 RLoss optimum = RLoss
+	LD2	optposLC,posLC		;      Position optimum = Position
+subm03:					;
+	call	math_clr_all		;    operatoren math loeschen
+	LD1	op1,cstart		;    laufender C-Startwert
+	LD1	op2,cstep		;    C-Schrittewite
+	call	addint			;    addieren
+	LD1	cstart,op1		;    cstart = cstart + cstep
+	clrf	op2+1			;  stellenrichtig vergleichen mit Ueberlauf in Byte 2
+	LD1	op2,cende		;
+	FGRF2	op1,op2			;
+	bra	subm02			;  ENDE(2) cstart > cende
+	call	math_clr_all		;  === cstart > als cende
+	LD1	op1,lstart		;
+	LD1	op2,lstep		;
+	call	addint			;  lstart = lstart + lstep
+	LD1	lstart,op1		;
+	clrf	op2+1			;  stellenrichtig vergleichen mit Ueberlauf in Byte 2
+	LD1	op2,lende		;
+	FGRF2	op1,op2			;
+	bra	subm01			;ENDE(1) lstart > lende
+	btfsc	mstatus,tasteab		;? --> Abbruch mit Taste
+	bra	subm99			;  --> BREAK Ende
+	LD2	posLC,optposLC		;=== lstart > als lende, optimale gemerkte Position einstellen
+	call	relais_sch		;Relais schalten
+	call	t10mSek			;etwas warten
+	call	lcdmswr			;Messen und Anzeigen Return Loss bei optimale gemerkte Position
+	btfsc	mstatus,swrmin		;? kein Tunen bis zum Minimum (ReMatch)
+	bra	subm04			;
+	MOVLF2	kswr1_2,op1		;1 Wert fuer SWR 1,20 (Integer 120)
+	LD2	op2,swri		;
+	FGRF2	op1,op2			;  ? SWR < 1,20
+	bra	subm04			;
+	bsf	mstatus,erfolg		;  1 erfolg SWR < 1,2
+subm04:					;
+subm99:					;
+	return				;Funktion ist zuende
+;::::::::::::::::::::::::::::::::::::::::
+; Schrittweite L und C halbieren
+;........................................
+divstepwerte:				;
+	bcf	STATUS,C		;Carry = 0
+	rrcf	lstep,F			;lstep rechts schieben (lstep = lstep/2)
+	tstfsz	lstep			;? lstep == 0 (lstep darf nicht 0 sein)
+	bra	dsw01			;
+	incf	lstep,F			;1 lstep++
+dsw01:					;
+	bcf	STATUS,C		;Carry = 0
+	rrcf	cstep,F			;cstep rechts schieben (cstep = cstep/2)
+	tstfsz	cstep			;? cstep == 0 (darf nicht 0 sein)
+	bra	dsw02			;
+	incf	cstep,F			;1 cstep++
+dsw02:					;
+	return				;Funktion zuende
+;::::::::::::::::::::::::::::::::::::::::
+;Start, End Werte ermitteln nach 
+;ersten Match mit BIT schieben LC-Werte (quatratischer Step)
+;........................................
+setwertefirst:				;
+	LD1	lende,lwert		;L Endwert = L Wert vom Optimum
+	btfsc	lende,6			;? L-Endwert != 64 (letztes Relais)
+	bra	sstwa01			;
+	bcf	STATUS,C		;1 carry=0
+	rlcf	lende,F			;  L-Endwert ein Bit nach links schieben lende = lende + lende
+	bra	sstwa02			;
+sstwa01:				;
+	MOVLF	d'127',lende		;0 lende = maximum (lende = 127, groesster Wert)
+sstwa02:				;
+	LD1	lstart,lwert		;L Start aus L-Wert ermitteln
+	bcf	STATUS,C		;Carry=0
+	rrcf	lstart,F		;L Start  ein Bit nach rechts schieben lstart = lstart/2
+					;kleinster Wert = 0
+;........................................
+	LD1	cende,cwert		;C Endwert = C Wert vom Optimum
+	btfsc	cende,6			;? C-Endwert != 64 
+	bra	sstwa03			;
+	bcf	STATUS,C		;1 carry=0
+	rlcf	cende,F			;  C-Endwert ein Bit nach links schieben cende = cende + cende
+	bra	sstwa04			;
+sstwa03:				;
+	MOVLF	d'127',cende		;0 lende = maximum (lende = 127, groesster Wert)
+sstwa04:				;
+	LD1	cstart,cwert		;L Start aus L-Wert ermitteln
+	bcf	STATUS,C		;Carry=0
+	rrcf	cstart,F		;L Start  ein Bit nach rechts schieben lstart = lstart/2
+					;kleinster Wert = 0
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;Start, End Werte ermitteln 
+;vor ReMatch
+;........................................
+setwrematch:				;
+	call	math_clr_all		;
+	LD1	op1,lwert		;
+	MOVLF	d'2',op2		;
+	call	divint			;op1=lwert/2
+	call	math_clr_op2		;
+	LD1	op2,lwert		;
+	call	addint			;op1=lwert + (lwert/2)	
+	MOVLF2	d'127',op2		;? lwert > 127
+	FGRF2	op1,op2			;
+	bra	swrm01			;
+	LD1	op1,op2			;1 lwert = 127
+	bra	swrm02			;
+swrm01:					;
+	FKLL	d'8',op1		;0 ? lende < 8
+	bra	swrm02			;
+	MOVLF	d'8',op1		;  1 lende = 8
+swrm02:					;
+	LD1	lende,op1		;Lende ist festgelegt
+;........................................
+	LD1	lstart,lwert		;L Start / 2
+	bcf	STATUS,C		;Carry=0
+	rrcf	lstart,F		;L Start  ein Bit nach rechts schieben lstart = lstart/2
+					;kleinster Wert = 0
+;........................................
+	call	math_clr_all		;
+	LD1	op1,cwert		;
+	MOVLF	d'2',op2		;
+	call	divint			;op1=lwert/2
+	call	math_clr_op2		;
+	LD1	op2,cwert		;
+	call	addint			;op1=lwert + (lwert/2)	
+	MOVLF2	d'127',op2		;? lwert > 127
+	FGRF2	op1,op2			;
+	bra	swrm03			;
+	LD1	op1,op2			;1 lwert = 127
+	bra	swrm04			;
+swrm03:					;
+	FKLL	d'8',op1		;0 ? lende < 8
+	bra	swrm04			;
+	MOVLF	d'8',op1		;  1 lende = 8
+swrm04:					;
+	LD1	cende,op1		;Cende ist festgelegt
+;........................................
+	LD1	cstart,cwert		;C Start = cwert/ 2
+	bcf	STATUS,C		;Carry=0
+	rrcf	cstart			;C Start  ein Bit nach rechts schieben cstart = cstart/2
+					;kleinster Wert = 0
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;Start, End Werte ermitteln nach 
+;SubMatch, dazu wird Step verwendet
+;........................................
+;Schrittanzahl = 4 			;
+;........................................
+setwerte4w:				;
+	MOVLF	d'2',aweite		;
+	bra	sstwerte		;
+;........................................
+;Schritanzahl = 8			;
+;........................................
+setwerte8w:				;
+	MOVLF	d'4',aweite		;
+;........................................
+sstwerte:				;
+	call	math_clr_all		;alle operatoren math loeschen
+	LD1	op1,aweite		;L Abstimmweite berechnen
+	LD1	op2,lstep		;
+	call	mulint			;op1 = L Abstimmweite
+	LD5	r1float,op1		;Abstimmweite in R1 merken
+	call	math_clr_all		;alle operatoren math loeschen
+	LD1	op1,lwert		;
+	LD5	op2,r1float		;
+	call	addint			;op1 (lwert = lwert + Abstimmweite)
+	MOVLF2	d'127',op2		;
+	FGRF2	op1,op2			;? op1 > 127 (Test ob Endwert überschritten wurde)
+	bra	sstwb001		;
+	LD1	lende,op2		;1 lende = 127 (maximum, groesster Wert)
+	bra	sstwb002		;
+sstwb001:				;
+	LD1	lende,op1		;0 lende = lwert + Abstimmweite (R1)
+sstwb002:				;
+	call	math_clr_all		;alle operatoren math loeschen
+	LD1	op1,lwert		;
+	LD5	op2,r1float		;
+	call	subint			;op1 = lwert - Abstimmweite
+	btfss	op1+4,7			;? op1 == negativ (lwert < 0, darf nicht sein)
+	bra	sstwb003		;
+	clrf	lstart			;1 lstart = 0 (lwert ist negativ)
+	bra	sstwb004		;
+sstwb003:				;
+	LD1	lstart,op1		;0 lstart = lwert - Abstimmweite
+sstwb004:				;
+;........................................
+	call	math_clr_all		;alle operatoren math loeschen
+	LD1	op1,aweite		;C Abstimmweite berechnen
+	LD1	op2,cstep		;
+	call	mulint			;op1 = C Abstimmweite
+	LD5	r1float,op1		;Abstimmweite in R1 merken
+	call	math_clr_all		;alle operatoren math loeschen
+	LD1	op1,cwert		;
+	LD5	op2,r1float		;
+	call	addint			;op1 (cwert = cwert + Abstimmweite)
+	MOVLF2	d'127',op2		;
+	FGRF2	op1,op2			;? op1 > 127 (Test ob Endwert überschritten wurde)
+	bra	sstwb005		;
+	LD1	cende,op2		;1 cende = 127 (maximum, groesster Wert)
+	bra	sstwb006		;
+sstwb005:				;
+	LD1	cende,op1		;0 cende = cwert + Abstimmweite (R1)
+sstwb006:				;
+	call	math_clr_all		;alle operatoren math loeschen
+	LD1	op1,cwert		;
+	LD5	op2,r1float		;
+	call	subint			;op1 = cwert - Abstimmweite
+	btfss	op1+4,7			;? op1 == negativ (cwert < 0, darf nicht sein)
+	bra	sstwb007		;
+	clrf	cstart			;1 cstart = 0 (cwert ist negativ)
+	bra	sstwb008		;
+sstwb007:				;
+	LD1	cstart,op1		;0 cstart = cwert - Abstimmweite
+sstwb008:				;
+	return				;Funktion zuende
+;::::::::::::::::::::::::::::::::::::::::
+;Schrittweite ermitteln je nach
+;momentanen Lweite und Cweite (ende-start)
+;........................................ 
+setstepwerte:				;
+	call	math_clr_all		;alle operatoren math loeschen
+	LD1	op1,lende		;
+	LD1	op2,lstart		;
+	call	subint			;
+	FGRL	d'32',ergebnis		;? (lende - lstart) > 32
+	bra	sstep02			;
+	movlw	d'8'			;
+	bra	sstep005		;
+sstep02:				;
+	FGRL	d'16',ergebnis		;? (lende - lstart) > 16
+	bra	sstep03			;
+	movlw	d'4'			;
+	bra	sstep005		;
+sstep03:				;
+	FGRL	d'8',ergebnis		;? (lende - lstart) > 8
+	bra	sstep04			;
+	movlw	d'2'			;
+	bra	sstep005		;
+sstep04:				;
+	FGRL	d'4',ergebnis		;? (lende - lstart) > 4
+	bra	sstep05			;
+	movlw	d'1'			;
+	bra	sstep005		;
+sstep05:				;
+	movlw	d'1'			;
+sstep005:				;
+	movwf	lstep			;
+;........................................
+	call	math_clr_all		;alle operatoren math loeschen
+	LD1	op1,cende		;
+	LD1	op2,cstart		;
+	call	subint			;
+	FGRL	d'32',ergebnis		;? (cende - cstart) > 32
+	bra	sstep06			;
+	movlw	d'8'			;
+	bra	sstep006		;
+sstep06:				;
+	FGRL	d'16',ergebnis		;? (cende - cstart) > 16
+	bra	sstep07			;
+	movlw	d'4'			;
+	bra	sstep006		;
+sstep07:				;
+	FGRL	d'8',ergebnis		;? (cende - cstart) > 8
+	bra	sstep08			;
+	movlw	d'2'			;
+	bra	sstep006		;
+sstep08:				;
+	FGRL	d'4',ergebnis		;? (cende - cstart) > 4
+	bra	sstep09			;
+	movlw	d'1'			;
+	bra	sstep006		;
+sstep09:				;
+	movlw	d'1'			;
+sstep006:				;
+	movwf	cstep			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;Funktion	Tunen alle Moeglichkeiten
+;::::::::::::::::::::::::::::::::::::::::
+kswr3_5		equ	d'350'		;
+kswr3_0		equ	d'300'		;
+kswr2_5		equ	d'250'		;
+kswr2_0		equ	d'200'		;
+kswr1_5		equ	d'150'		;
+kswr1_2		equ	d'120'		;
+kswr1_1		equ	d'110'		;
+;........................................
+;::::::::::::::::::::::::::::::::::::::::
+testuvor:				;
+	call	kmess			;
+;	call	kmessdiff		;Messung
+	MOVLF2	kadcmin,op1		;
+	FGRF2	uvor,op1		;? uvor > 500
+	bra	tk001			;
+	bcf	STATUS,C		;1 Carry = 0
+	bra	tk099			;
+tk001:					;
+	bsf	STATUS,C		;0 Carry = 1 (TX aus)
+tk099:					;
+	return				;
+;========================================
+;M-Befehl Match Voll			;
+;........................................
+mbefehl:				;
+	call	wkeinetaste		;Warten bis keine Taste
+	LD2	posLCalt,posLC		;alte Einstellung merken
+	call	LCDClear		;
+	LCDStrp	tmatch			;z1,"Match",0
+	call	strende			;
+	LCDStrp	twaittx			;z2,"Warten TX!      ",0
+	call	strende			;
+mb01:					;SCHLEIFE(1)
+	call	tastenstatus		;  Interrupt per Taste am Tuner
+	btfsc	STATUS,C		;
+	bra	befabbruch		;  1 --> BREAK Abbruch der Abstimmung
+	call	testuvor		;  Pegel messen
+	bc	mb01			;ENDE(1) ADC-Wert > 1000 oder Taste
+	movlw	.2
+	movff	WREG,atu_state		; HF liegt an: Abstimmung laeuft
+;........................................
+	movlb	HIGH swrlast		;RAM Bank umschalten
+	CLR5	swrlast			;Letztes SWR loeschen
+	CLR5	swrmatch		;Match SWR loeschen
+	movlb	0			;RAM Bank wieder auf ACS
+	call	LCDClear		;LCD clr
+	call	lcdadcvor		;
+	call	lcdadcrueck		;
+	call	t1Sek			;1 Sek lang
+	call	LCDClear		;LCD clr
+	CLR2	optudiff		;Return Loss loeschen
+	LD2	optudiff0,optudiff	;fuer
+	LD2	optudiff1,optudiff	;alle
+;........................................
+	MOVLF	d'1',lcvariante		;LC-Variante 1 (LC hochohmig)
+	call	matchneu3		;neue Match-Funktion mit Flaechensuche
+	LD2	optposLC1,optposLC	;matchergebnis LCV merken in V1
+	LD2	optudiff1,optudiff	;udiff in V1 merken
+	LD2	optstep1,step		;step in V1 merken
+	btfsc	mstatus,txabbruch	;
+	goto	btxaus			;
+	btfsc	mstatus,tasteab		;
+	goto	befabbruch		;
+	btfsc	mstatus,erfolg		;? BIT erfolg == 1, gutes SWR < 1,2 gefunden 
+	bra	mabschluss		;1 --> BREAK fertig erfolg
+;........................................
+	MOVLF	d'0',lcvariante		;CL-Variante 3 (CL hochohmig)
+	call	matchneu3		;neue Match-Funktion mit Flaechensuche
+	LD2	optposLC0,optposLC	;matchergebnis LCV merken in V3
+	LD2	optudiff0,optudiff	;udiff in V3 merken
+	LD2	optstep0,step		;step in V3 merken
+	btfsc	mstatus,txabbruch	;
+	goto	btxaus			;
+	btfsc	mstatus,tasteab		;
+	goto	befabbruch		;
+	btfsc	mstatus,erfolg		;? BIT erfolg == 1, gutes SWR < 1,2 gefunden 
+	bra	mabschluss		;1 --> BREAK fertig erfolg
+;........................................
+;Auswertung das beste udiff		;
+;bestes SWR auswaehlen und Varinate + L/C einstellen
+;........................................
+	LD2	op1,optudiff0		;
+	LD2	op2,optudiff1		;  
+	FGRF2	op1,op2			;? V1 RLoss > V2 RLoss
+	bra	mb02			;
+	LD2	posLC,optposLC0		;1 Match optimum = V0
+	LD2	udiff,optudiff0		;
+	LD2	step,optstep0		;
+	MOVLF	d'0',lcvariante		;
+	bra	mb03			;
+mb02:					;
+	LD2	posLC,optposLC1		;1 Match optimum = V1
+	LD2	udiff,optudiff1		;
+	LD2	step,optstep1		;
+	MOVLF	d'1',lcvariante		;
+;::::::::::::::::::::::::::::::::::::::::
+mb03:					;
+	call	relais_sch		;Relais schalten mit "Match optimum"
+	call	swrneuber		;SWR neu bestimmen
+	call	lcdswrpw		;und anzeigen
+	LCDStrp	tmatchende		;z2,"Matching ENDE ",0
+	call	strende			;
+	call	t1Sek			;Sek warten
+;testen auf TX Abbruch...................
+	btfss	mstatus,txabbruch	;? BIT TX Abbruch gesetzt
+        bra	mb031			;
+;Einsprung von verschieden Funktionen....
+btxaus:					;  === BREAK TX aus
+	movlw	.5
+	movff	WREG,atu_state		; TX verloren
+	LCDStrp	tmatchtxoff		;1 z2,"TX-Level small",0
+	call	strende			;
+	call	t1Sek			;  Sek warten
+	rcall	wartentxoff		;  warten auf TX aus
+	bra	befende			;  ---> Befehl beenden
+;test ob SWR < 1.5.......................
+mb031:					;
+;Einsprung auch fuer ReMatch Ende........
+mabschluss:				;
+	bcf	bsavelcv		;BIT loeschen
+	MOVLF2	kswr1_5,op1		;Wert fuer SWR 1,5 (>13,979dB return loss)
+	LD2	op2,swri		;gemessenes RLoss laden
+	FGRF2	op1,op2			;? SWR < 1,5
+	bra	mb04			;0 --> Weiter
+	bsf	bsavelcv		;1 BIT=1 Einstellung speichern
+;Test ob immer LCV gespeichert wird......
+mb04:					;
+	btfsc	bsavelcvaw		;? BIT Einstellung immer speichern
+	bsf	bsavelcv		;1 BIT=1 Einstellung speichern
+;Warten bis TX aus.......................
+mb05:					;
+	call	swrneuber		;SWR berechen
+	call	lcdswrpw		;Werte anzeigen
+	; Nur bei Normalabschluss DONE setzen; ABORT/TX-LOST erhalten.
+	movff	atu_state,WREG
+	xorlw	.4
+	bz	atu_wtx_status_ok
+	movff	atu_state,WREG
+	xorlw	.5
+	bz	atu_wtx_status_ok
+	movlw	.3
+	movff	WREG,atu_state		; Host darf jetzt TX stoppen
+atu_wtx_status_ok:
+	rcall	wartentxoff		;warten TX off
+	btfss	bsavelcv		;? Matchergebnis speichern
+	bra	mb06			;
+	call	ewritelcvds		;1 Matchergebnis speichern
+	LCDStrp	tsavelcvds		;  z2,"Save L,C,V ds ",0
+	call	strende			;
+	call	t1Sek			;  1 Sek warten
+	bcf	bsavelcv		;  BIT=0
+mb06:					;
+;Befehls Ende............................
+befende:				;=== Befehl beenden
+	bsf	blcdneu			;BIT LCD neu anzeigen
+	return				;Funtion zu ende 
+;::::::::::::::::::::::::::::::::::::::::
+befabbruch:				;===Abbruch mit Taste
+	movlw	.4
+	movff	WREG,atu_state		; Taste: Abbruch
+	LCDStrp	tmatchabort		;z2,"Match BREAK!  ",0
+	call	strende			;
+	bcf	bsavelcv		;kein Speichern
+	call	t1Sek			;1 Sek warten
+	bra	mb05			;
+;========================================
+swrneuber:				;
+	call	t10mSek			;
+	call	kmess			;SWR messen
+	call	berswr			;
+	LD5	swrmatch,swr		;
+	LD5	swrlast,swr		;
+	call	berpower		;
+	LD5	powermatch,power	;
+	return				;
+;========================================
+;Warten bis TX aus ist
+;........................................
+wartentxoff:				;
+	call	LCDClear		;
+	LCDStrp	twaittxoff		;z2,"Wait TX off!  ",0
+	call	strende			;
+wtx03:					;SCHLEIFE(1)
+	call	testuvor		;  messen
+	bnc	wtx03			;ENDE(1) uvor < adcmin
+	call	LCDClear		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::	
+;========================================
+;R-Befehl Retunen			;
+;Die LC Variante wird nicht verändert	;
+;........................................
+rbefehl:				;
+	call	wkeinetaste		;Warten bis keine Taste
+	LD2	posLCalt,posLC		;alte Einstellung merken
+	call	LCDClear		;
+	LCDStrp	trematch		;z1,"ReMatch",0
+	call	strende			;
+	LCDStrp	twaittx			;z2,"Warten TX!      ",0
+	call	strende			;
+rbef01:					;SCHLEIFE(1)
+	call	tastenstatus		;  Interrupt per Taste am Tuner
+	btfsc	STATUS,C		;
+	bra	rbef96			;  1 --> BREAK Abbruch der Abstimmung
+	call	testuvor		;  Pegel messen
+	bc	rbef01			;ENDE(1) ADC-Wert > adcmin oder Taste
+	movlw	.2
+	movff	WREG,atu_state		; HF liegt an: Abstimmung laeuft
+
+	movlb	HIGH swrlast		;
+	CLR5	swrlast			;letztes SWR loeschen
+	CLR5	swrmatch		;Match SWR loeschen
+	movlb	0			;
+	call	LCDClear		;LCD clr
+	call	lcdadcvor		;
+	call	lcdadcrueck		;
+	call	t1Sek			;warten 1 Sek
+	call	LCDClear		;LCD clr
+
+	call	rematchneu3		;Nachtunen
+	btfsc	mstatus,txabbruch	;
+	goto	btxaus			;
+	btfsc	mstatus,tasteab		;? Abbruch
+	bra	rbef96			;1 --> BREAK Abbruch der Abstimmung
+	LD2	posLC,posLCalt		;alte Position laden zum ueberpruefen
+	call	relais_sch		;Relais einstellen
+	call	swrneuber		;SWR berechen
+	call	lcdswrpw		;
+	LD5	swralt,swrmatch		;SWR alt merken
+	LD2	posLC,optposLC		;Optimale Position laden
+	call	relais_sch		;Relais einstellen
+	call	swrneuber		;
+	call	lcdswrpw		;
+	LD5	op1float,swrmatch	;
+	LD5	op2float,swralt		;
+	call	op1f_gr_op2f		;? swrmatch > swralt
+	bnc	rbef02			;
+	LD2	posLC,posLCalt		;1 alte Position war besser
+	call	relais_sch		;  Relais einstellen
+	call	swrneuber		;  SWR berechen
+	call	lcdswrpw		;
+rbef02:					;	 	
+;........................................
+	call	testuvor		;? uvor < 500
+	btfsc	STATUS,C		;
+	goto	btxaus			;1 --> BREAK Abbruch der Abstimmung
+;........................................
+	bcf	bsavelcv		;BIT loeschen
+	btfsc	bsavelcvaw		;? Einstellung immer speichern
+	bsf	bsavelcv		;1 BIT=1 Einstellungespeichern
+	MOVLF2	kswr1_5,op1		;Wert fuer SWR 1,5 (>13,979dB return loss)
+	LD2	op2,swri		;gemessenes RLoss laden
+	FGRF2	op1,op2			;? SWR < 1,5
+	bra	rbef03			;
+;........................................
+	bsf	bsavelcv		;1 Einstellung speichern
+	MOVLF	d'1',lstep		;  Noch mal
+	MOVLF	d'1',cstep		;  mit viel Zwischenzeit
+	MOVLF	d'1',vztime		;  Nachstimmen
+	call	setwerte4w		;
+	call	submatch		;
+	LD2	posLC,optposLC		;  Optimale Position laden
+	call	relais_sch		;  Relais einstellen
+rbef03:
+	LCDStrp	tmatchende		;z2,"Matching ENDE ",0
+	call	strende			;
+	call	t1Sek			;Sek warten
+	goto	mabschluss		;Abstimmung Abschluss
+;........................................
+rbef96:					;Abbruch der Abstimmung
+	LD2	posLC,posLCalt		;  alte Position wieder laden
+	call	relais_sch		;  Relais einstellen
+	goto	befabbruch		;  --> BREAK Abbruch mit Taste
+;::::::::::::::::::::::::::::::::::::::::
+;========================================
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifdef	oled5			;
+ksmenu	equ	d'8'			;
+	else				;
+ksmenu	equ	d'6'			;
+	endif				;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+;........................................
+setup:					;
+	LCDStrp	tsetcont		;z1,"Key short Next ",0
+	call	strende			;
+	LCDStrp	tsetselect		;z2,"Key long Select",0
+	call	strende			;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifndef	oled5			;
+	call	t2Sek			;
+	call	LCDClear		;
+	endif				;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	clrf	tastennr		;
+setu01:					;
+	rcall	lcdsetup		;
+setu02:					;
+	call	tastenstatus		;
+	bnc	setu02			;
+	call	tasteneings		;
+	FGLL	d'1',tastennr		;
+	bra	setu03			;
+	incf	smenu,F			;
+	FGLL	ksmenu,smenu		;
+	bra	setu04			;
+	clrf	smenu			;
+setu04:					;
+	bra	setu01			;
+setu03:					;
+	FGLL	d'11',tastennr		;
+	bra	setu05			;
+	tstfsz	smenu			;
+	bra	setu001			;
+	bra	setu99			;
+setu001:				;
+	FGLL	d'1',smenu		;
+	bra	setu002			;
+	btg	blcdvar			;
+	call	writeflag1		;
+	bra	setu99			;
+setu002:				;
+	FGLL	d'2',smenu		;
+	bra	setu003			;
+	bra	tandemplus		;
+setu003:				;
+	FGLL	d'3',smenu		;
+	bra	setu004			;
+	bra	tandemminus		;
+setu004:				;
+	FGLL	d'4',smenu		;
+	bra	setu005			;
+	btg	bsavelcvaw		;
+	call	writeflag1		;
+	LCDStrp	tsetup31		;
+	call	strende			;
+	btfss	bsavelcvaw		;
+	bra	setu0051		;
+	LCDStrp tsaveawon		;
+	call	strende			;
+setu0051:				;
+	btfsc	bsavelcvaw		;
+	bra	setu0052		;
+	LCDStrp tsaveawoff		;
+	call	strende			;
+setu0052:				;
+	call	t1Sek			;
+setu005:				;
+	FGLL	d'5',smenu		;
+	bra	setu006			;
+	call	relaistest		;
+setu006:				;
+	FGLL	d'6',smenu		;
+	bra	setu007			;
+	btg	boleddrehen		;
+	call	writeflag1		;
+	call	t1Sek			;
+	reset				;
+setu007:				;
+	FGLL	d'7',smenu		;
+	bra	setu008			;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifdef	oled5			;
+	call	oledzeichensatz		;
+	endif				;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+setu0081:				;
+	call	tastenstatus		;
+	bnc	setu0081		;
+	call	tasteneings		;
+setu008:				;
+setu05:					;
+setu99:					;
+	call	LCDClear		;
+	bsf	blcdneu			;
+	clrf	tastennr		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdsetup:				;
+	tstfsz	smenu			;
+	bra	lset01			;
+	LCDStrp	tsetup01		;z1," -- SETUP --    ",0
+	call	strende			;
+	LCDStrp	tsetup02		;z2," -> BREAK       ",0
+	call	strende			;
+lset01:					;
+	FGLL	d'1',smenu		;
+	bra	lset02			;
+	LCDStrp	tsetup11		;z1," LCD Change L/C ",0
+	call	strende			;
+	LCDStrp	tsetup12		;z2," Value / pF,uH  ",0
+	call	strende			;
+lset02:					;
+	FGLL	d'2',smenu		;
+	bra	lset03			;
+	LCDStrp	tsetup21		;z1," Tandem-match   ",0
+	call	strende			;
+	LCDStrp	tsetup22		;z2," Turns ++       ",0
+	call	strende			;
+lset03:					;
+	FGLL	d'3',smenu		;
+	bra	lset04			;
+	LCDStrp	tsetup21		;z1," Tandem-match   ",0
+	call	strende			;
+	LCDStrp	tsetup23		;z2," Turns --       ",0
+	call	strende			;
+lset04:					;
+	FGLL	d'4',smenu		;
+	bra	lset05			;
+	LCDStrp	tsetup31		;z1," Save match LCV ",0
+	call	strende			;
+	LCDStrp	tsetup32		;z2," always ON/OFF  ",0
+	call	strende			;
+lset05:					;
+	FGLL	d'5',smenu		;
+	bra	lset06			;
+	LCDStrp	tsetup41		;z1," Save match LCV ",0
+	call	strende			;
+	LCDStrp	tsetup42		;z2," always ON/OFF  ",0
+	call	strende			;
+lset06:					;
+	FGLL	d'6',smenu		;
+	bra	lset07			;
+	LCDStrp	tsetup51		;z1,"- Rotate screen ",0
+	call	strende			;
+	LCDStrp	tsetup52		;z2,"-- 180 Degree --",0
+	call	strende			;
+lset07:					;
+	FGLL	d'7',smenu		;
+	bra	lset08			;
+	LCDStrp	tsetup61		;
+	call	strende			;
+	LCDStrp	tsetup62		;
+	call	strende			;
+lset08:					;
+	return				;
+;========================================
+lcdtandem:				;
+	LCDStrp	ttandem01		;z1," Tandem-match   ",0
+	call	strende			;
+	LCDStrp	ttandem02		;z2,"Turns=",0
+	call	math_clr_op1		;
+	LD1	op1,wdg			;
+	call	int2bcd			;
+	MOVLF	d'2',laenge		;
+	call	printfint		;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+tandemplus:				;
+	LCDStrp	tsetok			;z1,"Key short SET   ",0
+	call	strende			;
+	LCDStrp	tsetsave		;z2,"Key long Save   ",0
+	call	strende			;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifndef	oled5			;
+	call	t2Sek			;
+	call	LCDClear		;
+	endif				;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+tdp001:					;
+	call	lcdtandem		;
+tdp01:					;
+	call	tastenstatus		;
+	bnc	tdp01			;
+	call	tasteneings		;
+	FGLL	d'1',tastennr		;
+	bra	tdp02			;
+	incf	wdg,F			;
+;	FGLL	d'11',wdg		;
+	FGLL	d'31',wdg		;
+	bra	tdp03			;
+;	MOVLF	d'10',wdg		;10 Wdg. groesste Moeglichkeit
+	MOVLF	d'30',wdg		;30 Wdg. groesste Moeglichkeit
+tdp03:					;
+	bra	tdp001			;
+tdp02:					;
+	FGLL	d'11',tastennr		;
+	bra	tdp04			;
+	call	writewdg		;
+tdp04:					;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+tandemminus:				;
+	LCDStrp	tsetok			;z1,"Key short SET   ",0
+	call	strende			;
+	LCDStrp	tsetsave		;z2,"Key long Save   ",0
+	call	strende			;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifndef	oled5			;
+	call	t2Sek			;
+	call	LCDClear		;
+	endif				;
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+tdm001:					;
+	call	lcdtandem		;
+tdm01:					;
+	call	tastenstatus		;
+	bnc	tdm01			;
+	call	tasteneings		;
+	FGLL	d'1',tastennr		;
+	bra	tdm02			;
+	decf	wdg,F			;
+	FGLL	d'4',wdg		;
+	bra	tdm03			;
+	MOVLF	d'5',wdg		;5 Wdg. kleinste Moeglichkeit
+tdm03:					;
+	bra	tdm001			;
+tdm02:					;
+	FGLL	d'11',tastennr		;
+	bra	tdm04			;
+	call	writewdg		;
+tdm04:					;
+	return				;
+;========================================
+writeflag1:				;
+	LD1	ee_data,flag1		;
+	MOVLF	LOW(eflag1),ee_addr	;
+	call	ewrite			;
+	bra	lcdstore		;
+;::::::::::::::::::::::::::::::::::::::::
+readflag1:				;
+	MOVLF	LOW(eflag1),ee_addr	;
+	call	eread			;	
+	LD1	flag1,ee_data		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+writewdg:				;
+	LD1	ee_data,wdg		;
+	MOVLF	LOW(ewdg),ee_addr	;
+	call	ewrite			;
+	bra	lcdstore		;
+;::::::::::::::::::::::::::::::::::::::::
+readwdg:				;
+	MOVLF	LOW(ewdg),ee_addr	;
+	call	eread			;
+	LD1	wdg,ee_data		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+lcdstore:				;
+	call	LCDClear		;
+	LCDStrp	tsavedata		;
+	call	strende			;
+	goto	t1Sek			;
+;::::::::::::::::::::::::::::::::::::::::
+ewritelcvds:				;
+	MOVLF	LOW elcvds,ee_addr	;
+	MOVLF	d'3',schleife		;3 Byte
+	lfsr	2,lcvds			;
+	call	lewrite			;in Eeprom schreiben
+	goto	t100mSek		;
+;........................................
+ereadlcvds:				;
+	MOVLF	LOW elcvds,ee_addr	;
+	MOVLF	d'3',schleife		;3 Byte
+	lfsr	2,lcvds			;
+	goto	leread			;aus Eeprom lesen
+;::::::::::::::::::::::::::::::::::::::::
+;========================================
+z1loeschen:				;
+	LCDStrp	tz1leer			;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+z2loeschen:				;
+	LCDStrp	tz2leer			;
+	call	strende			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;########################################
+;########################################
+;########################################
+; Interruptbehandlung Hohe Prioritaet	;
+					;
+interrupt1:				;
+	movff	FSR0H, FSR0H_TEMP	;FSR0 sichern
+	movff	FSR0L, FSR0L_TEMP	;
+	; MSSP2-Interrupt zuerst bedienen, um Clock Stretching kurz zu halten.
+	banksel	PIR3
+	btfss	PIR3,SSP2IF,BANKED
+	bra	atu_irq_continue
+	call	atu_i2c_isr
+	bra	ir99
+atu_irq_continue:
+	movlb	0			; Timer-ISR arbeitet mit Access-RAM
+;........................................
+	btfss	INTCON,T0IF		;Timer0
+	bra	ir1			;
+	bcf	INTCON,T0IF		;Timer0 Bit loeschen
+	bra	ir99			;
+ir1:					;
+	btfss	INTCON,INT0IF		;RB0 Interrupt
+	bra	ir2			;
+	bcf	INTCON,INT0IF		;Bit wieder bereit
+ir2:					;
+	btfss	PIR1,TMR1IF		;? timer1 (verschiedene Timer)
+	bra	ir3			;
+	tstfsz	zs3+1			;
+	bra	ir201			;
+	movf	zs3,F			;
+	bz	ir202			;
+ir201:					;
+	DEC2	zs3			;
+ir202:					;
+;........................................
+	MOVLF	ktmr1lconst,TMR1L	;
+	MOVLF	ktmr1hconst,TMR1H	;
+	bcf	PIR1,TMR1IF		;1 bit wieder loeschen
+	bra	ir99			;
+;........................................
+ir3:					;
+	btfss	PIR1,TMR2IF		;? Timer 2 Interrupt
+	bra	ir4			;
+	bcf	PIR1,TMR2IF		;1 Bit loeschen
+	bra	ir99			;
+;........................................
+ir4:					;
+	btfss	INTCON3,INT1IF		;? INT RB1 mit frq verbunden
+	bra	ir5			;
+	bcf	INTCON3,INT1IF		;  INT RB1 loeschen
+	bra	ir99			;
+;........................................
+ir5:					;
+	btfss	PIR2,TMR3IF		;
+	bra	ir6			;
+	bcf	PIR2,TMR3IF		;Interrupt Bit loeschen
+	bra	ir99			;
+;........................................
+ir6:					;
+;........................................
+ir99:					;
+	movff	FSR0H_TEMP, FSR0H	;Restore FSR0
+	movff	FSR0L_TEMP, FSR0L	;
+	retfie	FAST			;Restore W,STATUS,BSR
+;::::::::::::::::::::::::::::::::::::::::;;
+; Interruptbehandlung niedrige Prioritaet ;
+;::::::::::::::::::::::::::::::::::::::::;;
+interrupt2:				;
+	movwf	W_TEMP			; W_TEMP is in virtual bank
+	movff	STATUS, STATUS_TEMP	; STATUS_TEMP located anywhere
+	movff	BSR, BSR_TEMP		; BSR located anywhere ;
+					;
+	movff	BSR_TEMP, BSR		; Restore BSR
+	movf	W_TEMP, W		; Restore WREG
+	movff	STATUS_TEMP,STATUS	; Restore STATUS
+	retfie				;
+
+; ===== SAUBerry9 I2C v0.2 / PIC18F26K22 MSSP2 / Adresse 0x30 =====
+; Interrupt, RB1=SCL2 RB2=SDA2, RB0=TUNE.
+; Alle neuen Variablen liegen in RAM Bank 5.
+atu_i2c_init:
+        banksel SSP2CON1
+        clrf SSP2CON1,BANKED
+        movlw 0x01
+        movwf SSP2CON2,BANKED
+        clrf SSP2CON3,BANKED
+        clrf SSP2STAT,BANKED
+        movlw 0x60            ; 7-bit I2C address 0x30
+        movwf SSP2ADD,BANKED
+        movlw 0xFE
+        movwf SSP2MSK,BANKED
+        banksel atu_regptr
+        clrf atu_regptr,BANKED
+        clrf atu_expectreg,BANKED
+        clrf atu_state,BANKED
+        clrf atu_test,BANKED
+        banksel PIR3
+        bcf PIR3,SSP2IF,BANKED
+        banksel SSP2CON1
+        movlw 0x36            ; SSPEN, CKP, 7-bit slave
+        movwf SSP2CON1,BANKED
+        banksel PIE3
+        bsf PIE3,SSP2IE,BANKED
+        movlb 0
+        return
+
+atu_i2c_isr:
+        banksel PIR3
+        bcf PIR3,SSP2IF,BANKED
+        banksel SSP2CON1
+        btfsc SSP2CON1,SSPOV,BANKED
+        bra atu_i2c_recover
+        btfsc SSP2CON1,WCOL,BANKED
+        bra atu_i2c_recover
+        btfsc SSP2STAT,R_W,BANKED
+        bra atu_i2c_read
+        btfss SSP2STAT,BF,BANKED
+        bra atu_i2c_release
+        movf SSP2BUF,W,BANKED
+        movff WREG,atu_rxbyte
+        btfss SSP2STAT,D_A,BANKED
+        bra atu_i2c_addrwrite
+        banksel atu_expectreg
+        btfsc atu_expectreg,0,BANKED
+        bra atu_i2c_select
+        movf atu_regptr,W,BANKED
+        xorlw 0x10
+        bnz atu_i2c_release
+        movff atu_rxbyte,atu_test  ; diagnostic echo only
+        bra atu_i2c_release
+atu_i2c_addrwrite:
+        banksel atu_expectreg
+        bsf atu_expectreg,0,BANKED
+        bra atu_i2c_release
+atu_i2c_select:
+        movff atu_rxbyte,atu_regptr
+        bcf atu_expectreg,0,BANKED
+        bra atu_i2c_release
+atu_i2c_read:
+        btfsc SSP2STAT,D_A,BANKED
+        bra atu_i2c_release
+        movf SSP2BUF,W,BANKED
+        call atu_i2c_register
+        banksel SSP2BUF
+        movwf SSP2BUF,BANKED
+        bra atu_i2c_release
+atu_i2c_recover:
+        movf SSP2BUF,W,BANKED
+        bcf SSP2CON1,SSPOV,BANKED
+        bcf SSP2CON1,WCOL,BANKED
+atu_i2c_release:
+        banksel SSP2CON1
+        bsf SSP2CON1,CKP,BANKED
+        return
+
+; Register (je ein Byte lesen, wie in Test v0.1):
+; 00 Versionsnummer (.2)
+; 01 RB0 Taste 0=losgelassen 1=gedrueckt
+; 02 0=idle 1=warte auf Sender 2=tune 3=fertig 4=abbruch 5=TX fehlt
+; 03 SWR x100 low, 04 SWR x100 high (swri aus Original)
+; 05 L-Relaismaske, 06 C-Relaismaske, 07 LC-Variante
+; 08 Vorlauf-ADC low, 09 Vorlauf-ADC high
+; 0A Echo des letzten Schreibwertes an Register 10
+; 20..24 Power-Float im ORIGINALEM gpmath32-Format (nicht IEEE754!)
+atu_i2c_register:
+        movff atu_regptr,WREG
+        xorlw 0x00
+        bz atu_i2c_r_version
+        movff atu_regptr,WREG
+        xorlw 0x01
+        bz atu_i2c_r_button
+        movff atu_regptr,WREG
+        xorlw 0x02
+        bz atu_i2c_r_state
+        movff atu_regptr,WREG
+        xorlw 0x03
+        bz atu_i2c_r_swrlo
+        movff atu_regptr,WREG
+        xorlw 0x04
+        bz atu_i2c_r_swrhi
+        movff atu_regptr,WREG
+        xorlw 0x05
+        bz atu_i2c_r_l
+        movff atu_regptr,WREG
+        xorlw 0x06
+        bz atu_i2c_r_c
+        movff atu_regptr,WREG
+        xorlw 0x07
+        bz atu_i2c_r_lc
+        movff atu_regptr,WREG
+        xorlw 0x08
+        bz atu_i2c_r_fwdlo
+        movff atu_regptr,WREG
+        xorlw 0x09
+        bz atu_i2c_r_fwdhi
+        movff atu_regptr,WREG
+        xorlw 0x0a
+        bz atu_i2c_r_echo
+        movff atu_regptr,WREG
+        xorlw 0x20
+        bz atu_i2c_r_p0
+        movff atu_regptr,WREG
+        xorlw 0x21
+        bz atu_i2c_r_p1
+        movff atu_regptr,WREG
+        xorlw 0x22
+        bz atu_i2c_r_p2
+        movff atu_regptr,WREG
+        xorlw 0x23
+        bz atu_i2c_r_p3
+        movff atu_regptr,WREG
+        xorlw 0x24
+        bz atu_i2c_r_p4
+        retlw 0xff
+atu_i2c_r_version:
+        retlw .2
+atu_i2c_r_button:
+        btfss PORTB,0,ACCESS
+        retlw .1
+        retlw .0
+atu_i2c_r_state:
+        movff atu_state,WREG
+        return
+atu_i2c_r_swrlo:
+        movff swri,WREG
+        return
+atu_i2c_r_swrhi:
+        movff swri+1,WREG
+        return
+atu_i2c_r_l:
+        movff lwert,WREG
+        return
+atu_i2c_r_c:
+        movff cwert,WREG
+        return
+atu_i2c_r_lc:
+        movff lcvariante,WREG
+        return
+atu_i2c_r_fwdlo:
+        movff uvor,WREG
+        return
+atu_i2c_r_fwdhi:
+        movff uvor+1,WREG
+        return
+atu_i2c_r_echo:
+        movff atu_test,WREG
+        return
+atu_i2c_r_p0:
+        movff power,WREG
+        return
+atu_i2c_r_p1:
+        movff power+1,WREG
+        return
+atu_i2c_r_p2:
+        movff power+2,WREG
+        return
+atu_i2c_r_p3:
+        movff power+3,WREG
+        return
+atu_i2c_r_p4:
+        movff power+4,WREG
+        return
+; ===== END SAUBerry9 I2C v0.2 =====
+
+;########################################
+;########################################
+;########################################
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	ifdef	oled5
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+z1		equ	0x00		;Beginn der Zeile 1
+z2		equ	z1+d'20'	;Beginn der Zeile 2
+z3		equ	z2+d'20'	;Beginn der Zeile 3
+z4		equ	z3+d'20'	;Beginn der Zeile 4
+z5		equ	z4+d'20'	;Beginn der Zeile 5
+z6		equ	z5+d'20'	;Beginn der Zeile 6
+z7		equ	z6+d'20'	;Beginn der Zeile 7
+z8		equ	z7+d'20'	;Beginn der Zeile 8
+;####################################################
+;				  01234567890123456789
+text1:		DB	z1      ,"ATU100 HW2  (c)N7DDC",0
+text2:		DB	z2      ,"FW:V1.07_2 (c)DL4JAL",0
+text3:		DB	z3      ,"Var.2 OLED 0,96 Zoll",0
+text4:		DB	z4      ,"-- 27.Juni  2025 ---",0
+tsetcont	DB	z7	,"[Key short] Next -->",0
+tsetselect	DB	z8	,"[Key  long] Select  ",0
+tsetok		DB	z7	,"[Key short] change  ",0
+tsetsave	DB	z8	,"[Key  long] Save    ",0
+tzeichensatz	db	z8	,"-- Asscii 0..127 ---",0
+tswr		DB	z1	,"SWR: ",0
+tpower		DB	z2	,"Pw: ",0
+;				  0123456789
+tv11		DB	z3+d'8'	,        "L+",0
+tv12		DB	z4+d'8'	,        " C",0
+tv21		DB	z3+d'8'	,        "+L",0
+tv22		DB	z4+d'8'	,        "C ",0
+tlwert		db	z3	,"L=",0
+tcwert		db	z4	,"C=",0
+treset1		DB	z1      ,"Reset!!   ",0
+treset2		DB	z2      ,"L=0, C=0  ",0
+treset3		DB	z3      ,"SWR= 0,00 ",0
+treset4		DB	z4      ,"Power= 0  ",0
+;				  0123456789
+tmatch		db	z1	,"Match",0
+trematch	db	z1	,"ReMatch",0
+twaittx		DB	z2      ,"Wait TX!  ",0
+twaittxoff	DB	z2      ,"Wait TXoff",0
+tmatchende	DB	z2      ,"MatchENDED",0
+tsavelcvds	DB	z2      ,"Save Data ",0
+tmatchtxoff	DB	z2      ,"TX  BREAK!",0
+tmatchabort	DB	z2      ,"--> BREAK!",0
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	else
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+z1		equ	0x00		;Beginn der Zeile 1
+z2		equ	0x40		;Beginn der Zeile 2
+;####################################################
+;				  0123456789012345
+text1:		DB	z1      ,"ATU100x (c)N7DDC",0
+text2:		DB	z2      ,"V1.07_1 27.06.25",0
+text3:		DB	z2      ,"HW2/FW (c)DL4JAL",0
+tsetcont	DB	z1	,"Key short Next  ",0
+tsetselect	DB	z2	,"Key long Select ",0
+tswr		DB	z1	,"S",0
+tv11		DB	z1+d'14',              "L+",0
+tv12		DB	z2+d'14',              " C",0
+tv21		DB	z1+d'14',              "+L",0
+tv22		DB	z2+d'14',              "C ",0
+tlwert		db	z2	,"L=",0
+tcwert		db	z2+7	,       "C=",0
+treset1		DB	z1      ,"Reset!! L=0 C=0 ",0
+treset2		DB	z2      ,"Pm=0, SWRm=0    ",0
+tmatch		db	z1	,"Match",0
+trematch	db	z1	,"ReMatch",0
+twaittx		DB	z2      ,"Wait TX on!  ",0
+twaittxoff	DB	z2      ,"Wait TX off! ",0
+tmatchende	DB	z2      ,"Match ENDED! ",0
+tsavelcvds	DB	z2      ,"Save LCV Data",0
+tmatchtxoff	DB	z2      ,"TX off BREAK!",0
+tmatchabort	DB	z2      ,"Match BREAK! ",0
+tsetok		DB	z1	,"Key short SET   ",0
+tsetsave	DB	z2	,"Key long Save   ",0
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+	endif
+;$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+;::::::::::::::::::::::::::::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+; TEXTE
+;::::::::::::::::::::::::::::::::::::::::
+;::::::::::::::::::::::::::::::::::::::::
+;				  0123456789012345
+tz1leer		DB	z1	,"                ",0
+tz2leer		DB	z2	,"                ",0
+ttaste1		DB	z1      ,"Taste 1         ",0
+ttaste2		DB	z1      ,"Taste 2         ",0
+ttaste3		DB	z1      ,"Taste 3         ",0
+ttaste11	DB	z1      ,"Taste 11        ",0
+ttaste12	DB	z1      ,"Taste 12        ",0
+ttaste13	DB	z1      ,"Taste 13        ",0
+tadcvor		DB	z1	,"ADCv:",0
+tadcrueck	DB	z2	,"ADCr:",0
+
+;....................................................
+;				  0123456789012345
+;				  0123456789012
+;.....................................................
+;				  0123456789012345
+ttastelang	db	z1	,"Key long!!      ",0
+ttastekurz	db	z1	,"Key short!!     ",0
+tsetup		DB	z1      ,"===== SETUP ====",0
+tsetup01	db	z1	," -- SETUP --    ",0
+tsetup02	db	z2	," -> Abort!!     ",0
+tsetup11	DB	z1      ,"-Change LCD L,C-",0
+tsetup12	DB	z2      ,"Number<--->uH,pF",0
+ttandem01:
+tsetup21	DB	z1      ,"--Tandem Match--",0
+tsetup22	DB	z2      ," Turns(Wdg.) ++ ",0
+tsetup23	DB	z2      ," Turns(Wdg.) -- ",0
+ttandem02	db	z2	,"Turns(Wdg)=",0
+tsetup31	db	z1	,"-Save LCV tuning",0
+tsetup32	db	z2	," always ON/OFF  ",0
+tsaveawon	db	z2	," always --ON--  ",0
+tsaveawoff	db	z2	," -- SWR < 1,5 --",0
+tsetup41	db	z1	," - Relais Test -",0
+tsetup42	db	z2	,"                ",0
+tsetup51	db	z1	,"- Rotate screen ",0
+tsetup52	db	z2	,"-- 180 Degree --",0
+tsetup61	db	z1	,"- View Charset -",0
+tsetup62	db	z2	,"                ",0
+tsavedata	db	z2	,"---> Save Data! ",0 
+;				  0123456789012345
+;				  0123456789012345
+tuh:		DB		 "uH",0
+tpf:		DB		 "pF",0
+twatt:		DB		 "W",0
+;##############################################################################
+;##############################################################################
+;##############################################################################
+#include	../gpmath32/gpfloat32_string.inc
+#include	../gpmath32/hfber_string.inc
+;##############################################################################
+#include	../gpmath32/gpfloat32.pic
+#include	../gpmath32/hfber.pic
+#include	../gpmath32/hfber_2.pic
+;##############################################################################
+;##############################################################################
+;##############################################################################
+	end
