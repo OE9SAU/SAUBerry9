@@ -1,0 +1,7 @@
+1. Die Zip-Quellen auspacken. 
+2. "make*.sh" ausführbar machen (chmod a+x make.sh)
+3. gputils installieren. (sudo apt-get install gputils)
+4. "./make*.sh" kompiliert alles.
+5. Eventuell in "pathconfig" die Pfade anpassen.
+
+Das Kompilieren funktioniert nur mit Linux!

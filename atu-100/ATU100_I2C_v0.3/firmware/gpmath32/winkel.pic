@@ -1,0 +1,424 @@
+;==============================================================================
+;==============================================================================
+;==============================================================================
+;Trigonometrische Funktionen
+;==============================================================================
+;==============================================================================
+;==============================================================================
+ksinpi4t_op2f:				;op2 = sin (PI/4)
+	MOVLF	0x3f,op2float+4		;
+	MOVLF	0x35,op2float+3		;
+	MOVLF	0x04,op2float+2		;
+	MOVLF	0xf3,op2float+1		;
+	MOVLF	0x33,op2float		;
+	return				;
+;........................................
+kpih_op2f:				;op2 = 3.141592653589/2 PI/2
+	MOVLF	0x3f,op2float+4		;
+	MOVLF	0xc9,op2float+3		;
+	MOVLF	0x0f,op2float+2		;
+	MOVLF	0xda,op2float+1		;
+	MOVLF	0xa3,op2float		;
+	return				;
+;........................................
+k_90_op2f:				;op2 = 90 Grad
+	MOVLF	0x42,op2float+4		;
+	MOVLF	0xb4,op2float+3		;
+	CLR3	op2float		;
+	return				;
+;========================================
+;Funktion	rad2quadrant 
+;Eingang	op1float 
+;Ausgang	ergebnis quadrant (0..3)
+;		op1float(rad) < PI
+;Register	r1
+;----------------------------------------
+rad2quadrant:				;
+	call	op1f2r1f		;merken
+	rcall	kpih_op2f		;quadrant=rad/pi_halbe (90grad)
+	call	divfloat		;
+	call	float2int		;
+	LD1	quadrant,ergebnis	;
+	call	r1f2op1f		;
+rad2q01:				;
+	LD1	op1,quadrant		;
+	FGRL	d'3',op1		;
+	bra	rad2q02			;
+	call	kpi_op2f		;rad=rad-pi(180grad)
+	call	subfloat		;
+	call	kpi_op2f		;rad=rad-pi(180grad)
+	call	subfloat		;
+	SUBK1	quadrant,4		;quadrant=quadrant-4
+	bra	rad2q01			;
+rad2q02:				;
+	FGRL	d'1',ergebnis		;rad > pi(180grad)
+	bra	rad2q99			;
+	call	kpi_op2f		;rad=rad-pi(180grad)
+	call	subfloat		;
+rad2q99:				;
+	return				;
+;========================================
+;Funktion	tan2sin rad Float(32)
+;Eingang	op1float 
+;Ausgang	ergebnis op1float
+;Register	r1...r7
+;sin = tan(x) /sqrt(1+tan(x)^2)
+;----------------------------------------
+tan2sin:				;
+	LD5	r6float,op1float	;
+	call	op1f2op2f		;
+	call	mulfloat		;
+	LD5	r7float,op1float	;
+	call	k_1_op2f		;	
+	call	op2f2op1f		;
+	LD5	op2float,r7float	;
+	call	addfloat		;
+	call	sqrt			;
+	call	op1f2op2f		;
+	LD5	op1float,r6float	;
+	call	divfloat		;
+	return				;
+;========================================
+;Funktion	tangens rad Float(32)
+;Eingang	op1float 
+;Ausgang	ergebnis op1float
+;Register	r1...r7
+;f= sin(x)/cos(x)
+;----------------------------------------
+tanrad:					;
+tan:					;
+	call	rad2quadrant		;Quadrant berechnen
+	rcall	_tan			;
+;........................................
+	LD1	op1,quadrant		;
+	tstfsz	op1			;? quadrant 0 - 90 Grad
+	bra	tan01			;
+	bcf	op1float+4,7		;1 ergebnis positiv
+tan01:					;
+	FGLL	d'1',op1		;? quadrant 90 - 180 Grad
+	bra	tan02			;
+	bsf	op1float+4,7		;1 ergebnis negativ
+tan02:					;
+	FGLL	d'2',op1		;? quadrant 180 - 270 Grad
+	bra	tan03			;
+	bcf	op1float+4,7		;1 ergebnis positiv
+tan03:					;
+	FGLL	d'3',op1		;? quadrant 270 - 360 Grad
+	bra	tan04			;
+	bsf	op1float+4,7		;1 ergebnis negativ
+tan04:					;
+	return				;
+;........................................
+_tan:					;
+	LD5	r6float,op1float	;
+	rcall	_cos			;
+	LD5	r7float,op1float	;
+	LD5	op1float,r6float	;
+	rcall	_sin			;
+	LD5	op2float,r7float	;
+	call	divfloat		;
+	return				;
+;========================================
+;Funktion	cosinus rad Float(32)
+;Eingang	op1float 
+;Ausgang	ergebnis op1float
+;Register	r1...r5
+;f=1-(x^2/2!)+(x^4/4!)-(x^6/6!)+(x^8/8!)...
+;----------------------------------------
+cosrad:					;
+cos:					;
+	call	rad2quadrant		;Quadrant berechnen
+	rcall	_cos			;
+;........................................
+	LD1	op1,quadrant		;
+	tstfsz	op1			;? quadrant 0 - 90 Grad
+	bra	cos01			;
+	bcf	op1float+4,7		;1 ergebnis positiv
+cos01:
+	FGLL	d'1',op1		;? quadrant 90 - 180 Grad
+	bra	cos02			;
+	bsf	op1float+4,7		;1 ergebnis negativ
+cos02:					;
+	FGLL	d'2',op1		;? quadrant 180 - 270 Grad
+	bra	cos03			;
+	bsf	op1float+4,7		;1 ergebnis negativ
+cos03:					;
+	FGLL	d'3',op1		;? quadrant 270 - 360 Grad
+	bra	cos04			;
+	bcf	op1float+4,7		;1 ergebnis positv
+cos04:					;
+	return				;
+;........................................
+_cos:					;
+	call	op1f2r3f		;X
+	call	k_1_op2f		;
+	LD5	r1float,op2float	;Y=1
+	LD5	r2float,op2float	;X^N = 1
+	LD5	r4float,op2float	;N! = 1
+	CLR5	op1float		;0
+	call	op1f2r5f		;N = 0
+	MOVLF	d'50',mathschl+3	;
+	bsf	bbcdminus		;Hilfsbit zuerst Subtraktion
+	bra	sin001			;
+;========================================
+;Funktion	sinus rad Float(32)
+;Eingang	op1float 
+;Ausgang	ergebnis op1float
+;Register	r1...r5
+;f=(x/1!)-(x^3/3!)+(x^5/5!)-(x^7/7!)...
+;----------------------------------------
+sinrad:					;
+sin:					;
+	call	rad2quadrant		;Quadrant berechnen
+	call	_sin			;
+;........................................
+	LD1	op1,quadrant		;
+	tstfsz	op1			;? quadrant 0 - 90 Grad
+	bra	sin01			;
+	bcf	op1float+4,7		;1 ergebnis positiv
+sin01:
+	FGLL	d'1',op1		;? quadrant 90 - 180 Grad
+	bra	sin02			;
+	bcf	op1float+4,7		;1 ergebnis positiv
+sin02:					;
+	FGLL	d'2',op1		;? quadrant 180 - 270 Grad
+	bra	sin03			;
+	bsf	op1float+4,7		;1 ergebnis negativ
+sin03:					;
+	FGLL	d'3',op1		;? quadrant 270 - 360 Grad
+	bra	sin04			;
+	bsf	op1float+4,7		;1 ergebnis negativ
+sin04:					;
+	return				;
+;........................................	
+_sin:					;
+	call	op1f2r1f		;Y
+	call	op1f2r2f		;X^N
+	call	op1f2r3f		;X
+	call	k_1_op2f		;
+	LD5	r4float,op2float	;N! = 1
+	LD5	r5float,op2float	;N = 1
+	MOVLF	d'50',mathschl+3	;
+	bsf	bbcdminus		;Hilfbit zuerst Subtraktion
+sin001:					;SCHLEIFE(1)
+	dcfsnz	mathschl+3,F		;  ? Schleifenzähler == 0
+	bra	sin99			;  1 --> BREAK Ende
+	call	r2f2op1f		;
+	call	r3f2op2f		;
+	call	mulfloat		;
+	call	r3f2op2f		;
+	call	mulfloat		;
+	call	op1f2r2f		;  X^N = X * X
+
+	call	r5f2op1f		;
+	call	k_1_op2f		;
+	call	addfloat		;
+	call	op1f2r5f		;
+	call	r4f2op2f		;
+	call	mulfloat		;
+	call	op1f2r4f		;
+
+	call	r5f2op1f
+	call	k_1_op2f		;
+	call	addfloat		;
+	call	op1f2r5f		;
+	call	r4f2op2f		;
+	call	mulfloat		;
+	call	op1f2r4f		;  N! * (N+1) * (N+2)
+	
+	call	r2f2op1f		;
+	call	r4f2op2f		;
+	call	divfloat		;
+	call	op1f2op2f		;
+	call	r1f2op1f		;
+	btfsc	bbcdminus		;
+	call	subfloat		;
+	btfss	bbcdminus		;
+	call	addfloat		;
+	btg	bbcdminus		;
+	call	r1f2op2f		;
+	CMP5	op1float,op2float	;  Vergleich
+	bz	sin99			;  --> BREAK keine Veraenderung
+	call	op1f2r1f		;
+	bra	sin001			;ENDE(1) keine Veraenderung oder Schleifenzähler == 0
+sin99:					;
+	return				;
+;========================================
+;Funktion	Umrechnung DEG in RAD Float(32)
+;Eingang	op1float 
+;Ausgang	ergebnis op1float
+;f(x)= deg * PI/2 / 90Grad
+;----------------------------------------
+deg2rad:				;
+	call	kpih_op2f		;PI/2
+	call	mulfloat		;
+	call	k_90_op2f		;90 Grad
+	call	divfloat		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;========================================
+;Funktion	Umrechnung RAD in DEG Float(32)
+;Eingang	op1float 
+;Ausgang	ergebnis op1float
+;f(x)= rad * 90Grad / (PI/2)
+;----------------------------------------
+rad2deg:				;
+	call	k_90_op2f		;90 Grad
+	call	mulfloat		;
+	call	kpih_op2f		;PI/2
+	call	divfloat		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+;========================================
+;Funktion	Umrechnung sin in cos Float(32)
+;		Umrechnung cos in sin Float(32)
+;Eingang	op1float 
+;Ausgang	ergebnis op1float
+;f(x)= sqrt(1 - y*y)
+;----------------------------------------
+sin2cos:				;
+cos2sin:				;
+	call	op1f2op2f		;
+	call	mulfloat		;
+	call	op1f2r1f		;
+	call	k_1_op2f		;
+	call	op2f2op1f		;
+	call	r1f2op2f		;
+	call	subfloat		;
+	call	sqrt			;
+	return				;	
+;========================================
+sindeg:					;
+	rcall	deg2rad			;
+	bra	sin			;
+;========================================
+cosdeg:					;
+	rcall	deg2rad			;
+	bra	cos			;
+;========================================
+tandeg:					;
+	rcall	deg2rad			;
+	bra	tan			;
+;========================================
+arcsindeg:				;
+	rcall	arcsin			;
+	bra	rad2deg			;
+;========================================
+arccosdeg:				;
+	rcall	arccos			;
+	bra	rad2deg			;
+;========================================
+arccosrad:				;
+arccos:					;
+	rcall	cos2sin			;
+	bra	arcsin			;
+;========================================
+;Funktion	arcsin Float(32)
+;Eingang	op1float 
+;Ausgang	ergebnis op1float
+;Register	r1...r5
+;f=x+((1/2)*x^3/3)+((1*3/2*4)*x^5/5)+((1*3*5/2*4*6)*x^7/7)...
+;----------------------------------------
+arcsinrad:				;
+arcsin:					;
+	call	ksinpi4t_op2f		;
+	call	op1f_gr_op2f		;
+	bnc	_arcsin			;
+	call	sin2cos			;
+	call	_arcsin			;
+	call	op1f2r1f		;
+	call	kpih_op2f		;
+	call	op2f2op1f		;
+	call	r1f2op2f		;
+	call	subfloat		;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+_arcsin:				;
+	call	op1f2r1f		;Y
+	call	op1f2r2f		;X
+	call	op1f2r3f		;X^N = X
+	call	k_1_op2f		;
+	LD5	r4float,op2float	;N = 1
+	LD5	r5float,r4float		;N^N = 1
+	call	addf1r4f		;N = 2
+	call	r5f2op1f		;
+	call	r4f2op2f		;
+	call	divfloat		;N = 1/2
+	call	op1f2r5f		;
+	call	addf1r4f		;N += 1 (3)
+	call	r3f2op1f		;
+	call	r2f2op2f		;
+	call	mulfloat		;
+	call	r2f2op2f		;
+	call	mulfloat		;
+	call	op1f2r3f		;X^N = X*X*X / 3
+	call	r4f2op2f		;
+	call	divfloat		;
+	call	r5f2op2f		;
+	call	mulfloat		;
+	call	r1f2op2f		;
+	call	addfloat		;
+	call	op1f2r1f		;Y = X + (1/2) * (X*X*X/3)
+	MOVLF	d'50',mathschl+3	;
+asin01:					;SCHLEIFE(1)
+	dcfsnz	mathschl+3,F		;  ? Schleifenzähler == 0
+	bra	asin99			;  1 --> BREAK Ende
+
+	call	r5f2op1f		;  N^N = N^N * 3 / 4
+	call	r4f2op2f		;
+	call	mulfloat		;
+	call	op1f2r5f		;
+	call	addf1r4f		;  N += 1	(4)
+	call	r5f2op1f		;
+	call	r4f2op2f		;
+	call	divfloat		;
+	call	op1f2r5f		;
+	call	addf1r4f		;  N += 1	(5)
+
+	call	r3f2op1f		;  X^N = X^N*X*X/5
+	call	r2f2op2f		;
+	call	mulfloat		;
+	call	r2f2op2f		;
+	call	mulfloat		;
+	call	op1f2r3f		;
+	call	r4f2op2f		;
+	call	divfloat		;
+	call	r5f2op2f		;
+	call	mulfloat		;
+	call	r1f2op2f		;
+	call	addfloat		;
+	call	r1f2op2f		;
+	CMP5	op1float,op2float	;  Vergleich
+	bz	asin99			;  --> BREAK keine Veraenderung
+	call	op1f2r1f		;
+	bra	asin01			;ENDE(1)
+asin99:					;
+	return				;
+;........................................
+addf1r4f:				;
+	call	r4f2op1f		;
+	call	k_1_op2f		;
+	call	addfloat		;
+	call	op1f2r4f		;
+	return				;
+;========================================
+;Funktion	arctan Float(32)
+;Eingang	op1float 
+;Ausgang	ergebnis op1float
+;Register	r1...r7
+;----------------------------------------
+arctan:					;
+arctanrad:				;
+	call	tan2sin			;
+	bra	arcsin			;
+;========================================
+arctandeg:				;
+	rcall	arctan			;
+	bra	rad2deg			;
+;==============================================================================
+;==============================================================================
+;==============================================================================
+;Trigonometrische Funktionen ENDE
+;==============================================================================
+;==============================================================================
+;==============================================================================

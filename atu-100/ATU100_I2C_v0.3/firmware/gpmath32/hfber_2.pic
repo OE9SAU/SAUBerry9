@@ -1,0 +1,278 @@
+;::::::::::::::::::::::::::::::::::::::::
+;LCD Darstellung Watt
+;gesamt 4-Stellen
+;----------------------------------------
+lcdwatt4d:				;
+	LD5	op1float,wattn		;
+	call	float2bcd		;
+	MOVLF	d'4',laenge		;
+	MOVLF	d'1',komma		;
+	call	k_10_op2f		;
+	call	op1f_kl_op2f		;
+	bnc	lcdwa4d72		;
+	MOVLF	d'3',komma		;
+	bra	lcdwa4d70		;
+lcdwa4d72:				;
+	call	k_100_op2f		;
+	call	op1f_kl_op2f		;
+	bnc	lcdwa4d71		;
+	MOVLF	d'2',komma		;
+	bra	lcdwa4d70		;
+lcdwa4d71:				;
+	call	k_1000_op2f		;
+	call	op1f_kl_op2f		;
+	bnc	lcdwa4d70		;
+	MOVLF	d'1',komma		;
+lcdwa4d70:				;
+	call	rundendezimal		;
+	rcall	kommak4d		;
+	call	printfl			;
+	LD1	op1,wmasseinh		;
+	FGLL	kmw,op1			;
+	bra	lcdwa4d81		;
+	LCDStr	tmw			;
+	bra	lcdwa4d99		;
+lcdwa4d81:				;
+	FGLL	kuw,op1			;
+	bra	lcdwa4d82		;
+	LCDStr	tuw			;
+	bra	lcdwa4d99		;
+lcdwa4d82:				;
+	FGLL	knw,op1			;
+	bra	lcdwa4d83		;
+	LCDStr	tnw			;
+	bra	lcdwa4d99		;
+lcdwa4d83:				;
+	FGLL	kpw,op1			;
+	bra	lcdwa4d84		;
+	LCDStr	tpw			;
+	bra	lcdwa4d99		;
+lcdwa4d84:				;
+	FGLL	kfw,op1			;
+	bra	lcdwa4d85		;
+	LCDStr	tfw			;
+	bra	lcdwa4d99		;
+lcdwa4d85:				;
+	FGLL	kw,op1			;
+	bra	lcdwa4d86		;
+	LCDStr	tw			;
+	bra	lcdwa4d99		;
+lcdwa4d86:				;
+	FGLL	kkw,op1			;
+	bra	lcdwa4d87		;
+	LCDStr	tkw			;
+	bra	lcdwa4d99		;
+lcdwa4d87:				;
+	FGLL	kaw,op1			;
+	bra	lcdwa4d88		;
+	LCDStr	taw			;
+	bra	lcdwa4d99		;
+lcdwa4d88:				;
+lcdwa4d99:				;
+	return				;	
+;========================================
+kommak4d:				;
+	call	lganzzahl		;
+	FGRL	d'3',op1		;? BCD-Zahl > 3
+	bra	komk4d03		;
+	MOVLF	d'5',laenge		;
+	MOVLF	d'0',komma		;1 komma=1
+komk4d03:				;
+	FGLL	d'3',op1		;0 ? BCD-Zahl == 3
+	bra	komk4d04		;
+	MOVLF	d'1',komma		;  1 komma=1
+komk4d04:				;
+	FGLL	d'2',op1		;  ? BCD-Zahl == 2
+	bra	komk4d05		;
+	MOVLF	d'2',komma		;  1 komma=2
+komk4d05:				;
+	FGLL	d'1',op1		;  ? BCD-Zahl == 1
+	bra	komk4d06		;
+	MOVLF	d'3',komma		;  1 komma=3
+komk4d06:				;
+	FGLL	d'0',op1		;  ? BCD-Zahl == 0
+	bra	komk4d07		;
+	MOVLF	d'3',komma		;  1 komma=3
+komk4d07:				;
+	return				;
+;========================================
+;LCD Darstellung Watt
+;gesamt 3-Stellen
+;----------------------------------------
+lcdwatt3d:				;
+	LD5	op1float,wattn		;
+	call	float2bcd		;
+	MOVLF	d'3',laenge		;
+	MOVLF	d'1',komma		;
+	call	k_10_op2f		;
+	call	op1f_kl_op2f		;
+	bnc	lcdwa3d72		;
+	MOVLF	d'2',komma		;
+	bra	lcdwa3d70		;
+lcdwa3d72:				;
+	call	k_100_op2f		;
+	call	op1f_kl_op2f		;
+	bnc	lcdwa3d71		;
+	MOVLF	d'1',komma		;
+	bra	lcdwa3d70		;
+lcdwa3d71:				;
+	call	k_1000_op2f		;
+	call	op1f_kl_op2f		;
+	bnc	lcdwa3d70		;
+	MOVLF	d'0',komma		;
+	MOVLF	d'4',laenge		;
+lcdwa3d70:				;
+	call	rundendezimal		;
+	rcall	kommak3d		;
+	call	printfl			;
+	LD1	op1,wmasseinh		;
+	FGLL	kmw,op1			;
+	bra	lcdwa3d81		;
+	LCDStr	tmw			;
+	bra	lcdwa3d99		;
+lcdwa3d81:				;
+	FGLL	kuw,op1			;
+	bra	lcdwa3d82		;
+	LCDStr	tuw			;
+	bra	lcdwa3d99		;
+lcdwa3d82:				;
+	FGLL	knw,op1			;
+	bra	lcdwa3d83		;
+	LCDStr	tnw			;
+	bra	lcdwa3d99		;
+lcdwa3d83:				;
+	FGLL	kpw,op1			;
+	bra	lcdwa3d84		;
+	LCDStr	tpw			;
+	bra	lcdwa3d99		;
+lcdwa3d84:				;
+	FGLL	kfw,op1			;
+	bra	lcdwa3d85		;
+	LCDStr	tfw			;
+	bra	lcdwa3d99		;
+lcdwa3d85:				;
+	FGLL	kw,op1			;
+	bra	lcdwa3d86		;
+	LCDStr	tw			;
+	bra	lcdwa3d99		;
+lcdwa3d86:				;
+	FGLL	kkw,op1			;
+	bra	lcdwa3d87		;
+	LCDStr	tkw			;
+	bra	lcdwa3d99		;
+lcdwa3d87:				;
+	FGLL	kaw,op1			;
+	bra	lcdwa3d88		;
+	LCDStr	taw			;
+	bra	lcdwa3d99		;
+lcdwa3d88:				;
+lcdwa3d99:				;
+	return				;	
+;========================================
+kommak3d:				;
+	call	lganzzahl		;
+	FGRL	d'3',op1		;? BCD-Zahl > 3
+	bra	komk3d03		;
+	MOVLF	d'4',laenge		;
+	MOVLF	d'0',komma		;1 komma=1
+komk3d03:				;
+	FGLL	d'3',op1		;0 ? BCD-Zahl == 3
+	bra	komk3d04		;
+	MOVLF	d'4',laenge		;
+	MOVLF	d'0',komma		;  1 komma=0
+komk3d04:				;
+	FGLL	d'2',op1		;  ? BCD-Zahl == 2
+	bra	komk3d05		;
+	MOVLF	d'1',komma		;  1 komma=1
+komk3d05:				;
+	FGLL	d'1',op1		;  ? BCD-Zahl == 1
+	bra	komk3d06		;
+	MOVLF	d'2',komma		;  1 komma=2
+komk3d06:				;
+	FGLL	d'0',op1		;  ? BCD-Zahl == 0
+	bra	komk3d07		;
+	MOVLF	d'2',komma		;  1 komma=2
+komk3d07:				;
+	return				;
+;========================================
+	if	vouttyp == 4
+;========================================
+;Ram Darstellung Watt
+;gesamt 3-Stellen
+;----------------------------------------
+ramwatt3d:				;
+	LD5	op1float,wattn		;
+	call	float2bcd		;
+	MOVLF	d'3',laenge		;
+	MOVLF	d'1',komma		;
+	call	k_10_op2f		;
+	call	op1f_kl_op2f		;
+	bnc	ramwa3d72		;
+	MOVLF	d'2',komma		;
+	bra	ramwa3d70		;
+ramwa3d72:				;
+	call	k_100_op2f		;
+	call	op1f_kl_op2f		;
+	bnc	ramwa3d71		;
+	MOVLF	d'1',komma		;
+	bra	ramwa3d70		;
+ramwa3d71:				;
+	call	k_1000_op2f		;
+	call	op1f_kl_op2f		;
+	bnc	ramwa3d70		;
+	MOVLF	d'0',komma		;
+	MOVLF	d'4',laenge		;
+ramwa3d70:				;
+	call	rundendezimal		;
+	rcall	kommak3d		;
+	MOVLF	d'2',outtyp		;
+	call	printfl			;
+	return				;
+;::::::::::::::::::::::::::::::::::::::::
+rammasseinheit:				;
+	LD1	op1,wmasseinh		;
+	FGLL	kmw,op1			;
+	bra	ramwa3d81		;
+	RamStr	tmw			;
+	bra	ramwa3d99		;
+ramwa3d81:				;
+	FGLL	kuw,op1			;
+	bra	ramwa3d82		;
+	RamStr	tuw			;
+	bra	ramwa3d99		;
+ramwa3d82:				;
+	FGLL	knw,op1			;
+	bra	ramwa3d83		;
+	RamStr	tnw			;
+	bra	ramwa3d99		;
+ramwa3d83:				;
+	FGLL	kpw,op1			;
+	bra	ramwa3d84		;
+	RamStr	tpw			;
+	bra	ramwa3d99		;
+ramwa3d84:				;
+	FGLL	kfw,op1			;
+	bra	ramwa3d85		;
+	RamStr	tfw			;
+	bra	ramwa3d99		;
+ramwa3d85:				;
+	FGLL	kw,op1			;
+	bra	ramwa3d86		;
+	RamStr	tw			;
+	bra	ramwa3d99		;
+ramwa3d86:				;
+	FGLL	kkw,op1			;
+	bra	ramwa3d87		;
+	RamStr	tkw			;
+	bra	ramwa3d99		;
+ramwa3d87:				;
+	FGLL	kaw,op1			;
+	bra	ramwa3d88		;
+	RamStr	taw			;
+	bra	ramwa3d99		;
+ramwa3d88:				;
+ramwa3d99:				;
+	return				;	
+;========================================
+	endif
+;========================================
