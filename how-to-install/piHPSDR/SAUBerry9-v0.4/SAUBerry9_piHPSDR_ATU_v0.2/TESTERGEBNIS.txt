@@ -1,0 +1,9 @@
+PASS: known snapshot, checksum, token, last result, scaling
+PASS: all 34 I2C transfers, every single injected failure, always release
+PASS: startup request ignored; normal request/tuning/DONE (BUSY still set)
+PASS: ABORT, TX_LOST, MATCH_FAILED, RF_TIMEOUT
+PASS: cancel, external TUNE off, link timeout/reconnect, 30s limit, event change
+PASS: no takeover of existing TX, duplicate ignored, event wrap, monitor never requests TX
+PASS: old snapshot cannot start RF
+ALL TESTS PASSED
+PASS: patch apply, source byte comparison, reverse apply, original files restored; exact DL1YCF commit 77bb7f0.

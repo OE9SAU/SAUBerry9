@@ -1,0 +1,207 @@
+diff --git a/Makefile b/Makefile
+index 79227a4..d771718 100644
+--- a/Makefile
++++ b/Makefile
+@@ -548,6 +548,7 @@ src/atu_i2c.h \
+ src/atu_logic.h \
+ src/atu_popup.h \
+ src/atu_popup_position.h \
++src/atu_popup_values.h \
+ src/message.h \
+ src/meter.h \
+ src/meter_menu.h \
+@@ -1244,4 +1245,4 @@ src/radio.o: src/atu_popup.h
+ src/atu.o: src/atu.h src/atu_i2c.h src/atu_logic.h src/atu_popup.h src/radio.h src/main.h src/band.h src/vfo.h src/ext.h
+ src/atu_i2c.o: src/atu_i2c.h
+ src/atu_logic.o: src/atu_logic.h src/atu_i2c.h
+-src/atu_popup.o: src/atu_popup.h src/atu_logic.h src/atu_i2c.h src/atu_popup_position.h
++src/atu_popup.o: src/atu_popup.h src/atu_logic.h src/atu_i2c.h src/atu_popup_position.h src/atu_popup_values.h
+diff --git a/src/atu_popup.c b/src/atu_popup.c
+index 8147572..1e5ea9e 100644
+--- a/src/atu_popup.c
++++ b/src/atu_popup.c
+@@ -1,15 +1,16 @@
+-/* SAUBerry9 OE9SAU - movable in-window GTK3 ATU popup v0.3, GPL-2.0-or-later.
++/* SAUBerry9 OE9SAU - movable in-window GTK3 ATU popup v0.4, GPL-2.0-or-later.
+  * Overlay is inside the main application, not a separately positioned
+  * top-level window: works with Wayland and X11 window managers. */
+ #include "atu_popup.h"
+ #include "atu_popup_position.h"
++#include "atu_popup_values.h"
+ #include <stdio.h>
+ #include <string.h>
+ #include <math.h>
+ 
+ #define POSITION_FILE "atu_popup_position.ini"
+ 
+-static GtkWidget *host, *panel, *status_label, *swr_label, *power_label, *detail, *button;
++static GtkWidget *host, *panel, *status_box, *status_label, *swr_label, *power_label, *detail, *button;
+ static GtkGesture *drag;
+ static GtkCssProvider *style;
+ static GdkScreen *style_screen;
+@@ -38,11 +39,11 @@ static const char *message(AtuResult r) {
+     }
+ }
+ 
+-static const char *status_color(AtuResult r) {
+-    if (r == AR_WAIT || r == AR_TUNING) return "#F6CE69";
+-    if (r == AR_DONE) return "#74E2A6";
+-    if (r == AR_NONE) return "#E7EDF2";
+-    return "#FF9292";
++static const char *status_class(AtuResult r) {
++    if (r == AR_WAIT || r == AR_TUNING) return "atu-wait";
++    if (r == AR_DONE) return "atu-done";
++    if (r == AR_NONE) return "atu-none";
++    return "atu-error";
+ }
+ 
+ static void load_position(void) {
+@@ -175,7 +176,7 @@ static void panel_destroyed(GtkWidget *w, gpointer unused) {
+     g_clear_object(&style);
+     g_clear_object(&style_screen);
+     g_clear_object(&drag);
+-    panel = status_label = swr_label = power_label = detail = button = NULL;
++    panel = status_box = status_label = swr_label = power_label = detail = button = NULL;
+     dragging = false;
+ }
+ 
+@@ -200,10 +201,11 @@ static void create(void) {
+     gtk_container_add(GTK_CONTAINER(panel), box);
+     GtkWidget *header = gtk_event_box_new();
+     gtk_widget_set_name(header, "sb9-atu-drag");
+-    GtkWidget *title = gtk_label_new("ATU-100  ·  Verschieben");
++    GtkWidget *title = gtk_label_new("SAUBerry9 ATU");
+     gtk_widget_set_margin_top(title, 6);
+     gtk_widget_set_margin_bottom(title, 6);
+     gtk_container_add(GTK_CONTAINER(header), title);
++    gtk_widget_set_tooltip_text(header, "Popup verschieben");
+     gtk_box_pack_start(GTK_BOX(box), header, FALSE, FALSE, 0);
+     drag = gtk_gesture_drag_new(header);
+     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(drag), GDK_BUTTON_PRIMARY);
+@@ -212,17 +214,25 @@ static void create(void) {
+     g_signal_connect(drag, "drag-update", G_CALLBACK(drag_update), NULL);
+     g_signal_connect(drag, "drag-end", G_CALLBACK(drag_end), NULL);
+ 
++    status_box = gtk_event_box_new();
++    gtk_widget_set_name(status_box, "sb9-atu-status");
+     status_label = gtk_label_new("");
+     gtk_label_set_line_wrap(GTK_LABEL(status_label), TRUE);
+     gtk_label_set_max_width_chars(GTK_LABEL(status_label), 30);
+     gtk_label_set_justify(GTK_LABEL(status_label), GTK_JUSTIFY_CENTER);
+-    gtk_box_pack_start(GTK_BOX(box), status_label, FALSE, FALSE, 0);
++    gtk_widget_set_margin_top(status_label, 5);
++    gtk_widget_set_margin_bottom(status_label, 5);
++    gtk_container_add(GTK_CONTAINER(status_box), status_label);
++    gtk_box_pack_start(GTK_BOX(box), status_box, FALSE, FALSE, 0);
+ 
+     GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+     measurement(row, "SWR", &swr_label);
+     measurement(row, "Leistung", &power_label);
+     gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
+-    detail = gtk_label_new("L=—   C=—   LC=—");
++    detail = gtk_label_new("L: — µH   C: — pF   —");
++    gtk_label_set_line_wrap(GTK_LABEL(detail), TRUE);
++    gtk_label_set_justify(GTK_LABEL(detail), GTK_JUSTIFY_CENTER);
++    gtk_box_pack_start(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 0);
+     gtk_box_pack_start(GTK_BOX(box), detail, FALSE, FALSE, 0);
+     button = gtk_button_new_with_label("Abbrechen");
+     gtk_widget_set_size_request(button, -1, 38);
+@@ -230,15 +240,20 @@ static void create(void) {
+     g_signal_connect(button, "clicked", G_CALLBACK(clicked), NULL);
+     g_signal_connect(panel, "destroy", G_CALLBACK(panel_destroyed), NULL);
+ 
++    /* Use the GTK theme's neutral menu/window palette and native buttons.
++       Status badges retain fixed, contrasting color pairs in any theme. */
+     static const char *css =
+-        "#sb9-atu-panel { background-color: #1c242c; border: 1px solid #536474; border-radius: 6px; }"
+-        "#sb9-atu-panel label { color: #E7EDF2; }"
+-        "#sb9-atu-drag { background-color: #293644; border-radius: 3px; }"
+-        "#sb9-atu-drag label { font-weight: bold; color: #E7EDF2; }"
+-        "#sb9-atu-caption { color: #B7C4D0; }"
+-        "#sb9-atu-panel button { background-image: none; background-color: #344454; "
+-        "border-color: #607387; color: #F2F5F8; }"
+-        "#sb9-atu-panel button:active { background-color: #486077; }";
++        "#sb9-atu-panel { background-color: @theme_bg_color; border: 1px solid shade(@theme_bg_color, 0.72); border-radius: 6px; }"
++        "#sb9-atu-panel label { color: @theme_fg_color; }"
++        "#sb9-atu-drag { background-color: shade(@theme_bg_color, 0.94); border-radius: 3px; }"
++        "#sb9-atu-drag label { font-weight: bold; }"
++        "#sb9-atu-status { border-radius: 3px; }"
++        "#sb9-atu-status.atu-wait { background-color: #F6CE69; }"
++        "#sb9-atu-status.atu-wait label { color: #573A00; }"
++        "#sb9-atu-status.atu-done { background-color: #C1DFBC; }"
++        "#sb9-atu-status.atu-done label { color: #236723; }"
++        "#sb9-atu-status.atu-error { background-color: #FFD1D1; }"
++        "#sb9-atu-status.atu-error label { color: #8B1717; }";
+     style = gtk_css_provider_new();
+     gtk_css_provider_load_from_data(style, css, -1, NULL);
+     style_screen = g_object_ref(gtk_widget_get_screen(host));
+@@ -258,28 +273,31 @@ void atu_popup_update(GtkWindow *parent, const AtuLogic *s, bool monitor,
+     if (!panel) create();
+     active = s->active;
+     char line[256];
+-    const char *color = status_color(s->result);
+-    snprintf(line, sizeof(line), "<span foreground=\"%s\" weight=\"bold\">%s%s</span>",
+-             color, message(s->result), monitor ? " (Monitor)" : "");
++    GtkStyleContext *ctx = gtk_widget_get_style_context(status_box);
++    const char *classes[] = {"atu-wait", "atu-done", "atu-none", "atu-error"};
++    const char *current = status_class(s->result);
++    for (unsigned i = 0; i < G_N_ELEMENTS(classes); ++i) {
++        if (strcmp(classes[i], current) == 0) gtk_style_context_add_class(ctx, classes[i]);
++        else gtk_style_context_remove_class(ctx, classes[i]);
++    }
++    snprintf(line, sizeof(line), "<span weight=\"bold\">%s%s</span>",
++             message(s->result), monitor ? " (Monitor)" : "");
+     gtk_label_set_markup(GTK_LABEL(status_label), line);
+     const AtuFrame *f = &s->frame;
+     bool last = (s->result == AR_DONE || s->result == AR_MATCH_FAILED) &&
+                 (atu_flags(f) & ATU_LAST_VALID) && f->bytes[24] == atu_status(f);
+     bool live = active && (atu_flags(f) & ATU_RF);
+     if (last || live) {
+-        snprintf(line, sizeof(line), "<span size=\"xx-large\" weight=\"bold\" foreground=\"%s\">%.2f</span>",
+-                 color, atu_u16(f, last ? 14 : 3)/100.0);
++        snprintf(line, sizeof(line), "<span size=\"xx-large\" weight=\"bold\">%.2f</span>", atu_u16(f, last ? 14 : 3)/100.0);
+         gtk_label_set_markup(GTK_LABEL(swr_label), line);
+         snprintf(line, sizeof(line), "<span size=\"xx-large\" weight=\"bold\">%.1f W</span>",
+                  atu_u16(f, last ? 19 : 11)/10.0);
+         gtk_label_set_markup(GTK_LABEL(power_label), line);
+-        snprintf(line, sizeof(line), "L=%u   C=%u   LC=%u",
+-                 f->bytes[last ? 21 : 5], f->bytes[last ? 22 : 6],
+-                 f->bytes[last ? 23 : 7]);
++        atu_format_components(line, sizeof(line), f, last);
+     } else {
+         gtk_label_set_markup(GTK_LABEL(swr_label), "<span size=\"xx-large\">—</span>");
+         gtk_label_set_markup(GTK_LABEL(power_label), "<span size=\"xx-large\">— W</span>");
+-        snprintf(line, sizeof(line), "L=—   C=—   LC=—");
++        snprintf(line, sizeof(line), "L: — µH   C: — pF   —");
+     }
+     gtk_label_set_text(GTK_LABEL(detail), line);
+     gtk_button_set_label(GTK_BUTTON(button), active ? "Abbrechen" : "Schließen");
+diff --git a/src/atu_popup_values.h b/src/atu_popup_values.h
+new file mode 100644
+index 0000000..1b87323
+--- /dev/null
++++ b/src/atu_popup_values.h
+@@ -0,0 +1,23 @@
++/* SAUBerry9 OE9SAU - display values for the dl4jal ATU firmware,
++ * GPL-2.0-or-later. These are nominal component values, not measurements. */
++#ifndef SAUBERRY9_ATU_POPUP_VALUES_H
++#define SAUBERRY9_ATU_POPUP_VALUES_H
++#include "atu_i2c.h"
++#include <stdbool.h>
++#include <stdio.h>
++
++/* mc.pic: berlgesamt = mask * 0.06875 uH; bercgesamt = mask * 15.625 pF.
++ * Round to the LCD precision (two decimal places in uH, whole pF). */
++static inline unsigned atu_l_hundredths(unsigned mask) { return (mask * 55u + 4u) / 8u; }
++static inline unsigned atu_c_pf(unsigned mask) { return (mask * 125u + 4u) / 8u; }
++static inline const char *atu_lc_name(unsigned lc) {
++    return lc == 1 ? "L–C" : lc == 0 ? "C–L" : "—";
++}
++static inline void atu_format_components(char *buf, size_t cap,
++                                         const AtuFrame *frame, bool last) {
++    const unsigned l = atu_l_hundredths(frame->bytes[last ? 0x15 : 0x05]);
++    const unsigned c = atu_c_pf(frame->bytes[last ? 0x16 : 0x06]);
++    const unsigned lc = frame->bytes[last ? 0x17 : 0x07];
++    snprintf(buf, cap, "L: %u.%02u µH   C: %u pF   %s", l / 100u, l % 100u, c, atu_lc_name(lc));
++}
++#endif

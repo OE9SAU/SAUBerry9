@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SAUBerry9 v0.4 Test
+Comment=Separate piHPSDR mit ATU-Automatik und PA-Messung
+Exec=/usr/bin/env SAUBERRY9_MEASURE=1 SAUBERRY9_ATU=1 /home/pi/pihpsdr-popup-v04-test/pihpsdr-sauberry9-v04
+Path=/home/pi/pihpsdr-popup-v04-test
+Terminal=false
+Icon=applications-hamradio
+Categories=Network;HamRadio;

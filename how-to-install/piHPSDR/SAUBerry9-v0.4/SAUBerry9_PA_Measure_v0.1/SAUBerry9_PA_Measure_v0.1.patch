@@ -1,0 +1,175 @@
+diff --git a/Makefile b/Makefile
+index 6f72e1c..135af8b 100644
+--- a/Makefile
++++ b/Makefile
+@@ -573,6 +573,7 @@ src/switch_menu.h \
+ src/toolbar.h \
+ src/toolbar_menu.h \
+ src/transmitter.h \
++src/sauberry9_measure.h \
+ src/tts.h \
+ src/tx_menu.h \
+ src/tx_panadapter.h \
+@@ -1158,6 +1159,7 @@ src/toolbar_menu.o: src/actions.h src/action_dialog.h src/gpio.h
+ src/toolbar_menu.o: src/toolbar.h
+ src/transmitter.o: src/band.h src/bandstack.h src/channel.h src/main.h
+ src/transmitter.o: src/receiver.h src/meter.h src/filter.h src/mode.h
++src/transmitter.o src/rx_panadapter.o: src/sauberry9_measure.h
+ src/transmitter.o: src/property.h src/mystring.h src/radio.h src/adc.h
+ src/transmitter.o: src/dac.h src/discovered.h src/transmitter.h src/vfo.h
+ src/transmitter.o: src/vox.h src/toolbar.h src/gpio.h src/tx_panadapter.h
+diff --git a/src/rx_panadapter.c b/src/rx_panadapter.c
+index 61e9944..fa07bf2 100644
+--- a/src/rx_panadapter.c
++++ b/src/rx_panadapter.c
+@@ -32,6 +32,7 @@
+ #include "radio.h"
+ #include "receiver.h"
+ #include "transmitter.h"
++#include "sauberry9_measure.h"
+ #include "rx_panadapter.h"
+ #include "vfo.h"
+ #include "mode.h"
+@@ -682,7 +683,13 @@ void display_panadapter_messages(cairo_t *cr, int width, unsigned int fps) {
+     switch (device) {
+     case DEVICE_HERMES_LITE2:
+       // (3.26*(ExPwr/4096.0) - 0.5) /0.01
+-      v = 0.0795898 * exciter_power - 50.0;
++      if (sauberry9_measure_enabled(g_getenv("SAUBERRY9_MEASURE"),
++                                   !radio_is_remote && protocol == ORIGINAL_PROTOCOL &&
++                                   device == DEVICE_HERMES_LITE2)) {
++        v = sauberry9_temperature_c(exciter_power);
++      } else {
++        v = 0.0795898 * exciter_power - 50.0;
++      }
+ 
+       if (v < 0) { v = 0; }
+ 
+diff --git a/src/sauberry9_measure.h b/src/sauberry9_measure.h
+new file mode 100644
+index 0000000..a13cbf2
+--- /dev/null
++++ b/src/sauberry9_measure.h
+@@ -0,0 +1,44 @@
++/* SAUBerry9 OE9SAU - PA bridge test profile v0.1, GPL-3.0-or-later.
++ * The existing Radioberry measurement daemon sends 12-bit ADC counts.
++ * No I2C access in piHPSDR. Calibration is provisional. */
++#ifndef SAUBERRY9_MEASURE_H
++#define SAUBERRY9_MEASURE_H
++
++#define SAUBERRY9_POWER_K 0.00002372
++#define SAUBERRY9_FWD_ZERO 4.0
++#define SAUBERRY9_TEMP_VREF 5.0
++
++typedef struct {
++  double fwd;
++  double rev;
++} SAUBERRY9_POWER;
++
++static inline int sauberry9_measure_enabled(const char *mode, int supported_radio) {
++  return supported_radio && mode && mode[0] == '1' && mode[1] == '\0';
++}
++
++static inline double sauberry9_detector_watts(unsigned int adc, double zero) {
++  const double a = (double)adc - zero;
++  return a > 0.0 ? SAUBERRY9_POWER_K * a * a : 0.0;
++}
++
++static inline SAUBERRY9_POWER sauberry9_bridge_power(unsigned int protocol_fwd,
++                                                    unsigned int protocol_rev) {
++  /* PA3GSB measure.c sends AIN0 as FWD, AIN3 as REV.
++   * SAUBerry9 board physical connections are AIN0 REV and AIN3 FWD.
++   * Do not use the HL2 "swap if rev > fwd" heuristic.
++   * Reverse detector calibration is not measured yet: same coefficient,
++   * no zero subtraction to avoid underestimating reflected power. */
++  SAUBERRY9_POWER p = {
++    sauberry9_detector_watts(protocol_rev, SAUBERRY9_FWD_ZERO),
++    sauberry9_detector_watts(protocol_fwd, 0.0)
++  };
++  return p;
++}
++
++static inline double sauberry9_temperature_c(unsigned int adc) {
++  /* MCP9700; effective ADC reference assumed 5.0 V, verify with DMM. */
++  return (SAUBERRY9_TEMP_VREF * (double)adc / 4096.0 - 0.5) / 0.01;
++}
++
++#endif
+diff --git a/src/transmitter.c b/src/transmitter.c
+index fd95d13..35b21eb 100644
+--- a/src/transmitter.c
++++ b/src/transmitter.c
+@@ -41,6 +41,7 @@
+ #include "waterfall.h"
+ #include "receiver.h"
+ #include "transmitter.h"
++#include "sauberry9_measure.h"
+ #include "new_protocol.h"
+ #include "old_protocol.h"
+ #include "ps_menu.h"
+@@ -629,29 +630,47 @@ static gboolean tx_update_display(gpointer data) {
+       break;
+     }
+ 
+-    //
+-    // Special hook for HL2s with an incorrectly wound current
+-    // sense transformer: Exchange fwd and rev readings
+-    //
+-    if (device == DEVICE_HERMES_LITE || device == DEVICE_HERMES_LITE2 ||
+-        device == NEW_DEVICE_HERMES_LITE || device == NEW_DEVICE_HERMES_LITE2) {
+-      if (rev_power > fwd_power) {
+-        fwd_power   = alex_reverse_power;
+-        rev_power   = alex_forward_power;
++    // SAUBerry9: opt-in, local Radioberry (HL2, Protocol 1).
++    // Only the power conversion is overridden; the native wattmeter
++    // calibration, SWR calculation and protection remain below.
++    if (sauberry9_measure_enabled(g_getenv("SAUBERRY9_MEASURE"),
++                                 !radio_is_remote && protocol == ORIGINAL_PROTOCOL &&
++                                 device == DEVICE_HERMES_LITE2)) {
++      const SAUBERRY9_POWER p = sauberry9_bridge_power(alex_forward_power, alex_reverse_power);
++      tx->fwd = p.fwd;
++      tx->rev = p.rev;
++      static int announced = 0;
++
++      if (!announced) {
++        t_print("SAUBerry9 PA measurement v0.1: bridge profile enabled, preliminary calibration\n");
++        announced = 1;
++      }
++    } else {
++      //
++      // Special hook for HL2s with an incorrectly wound current
++      // sense transformer: Exchange fwd and rev readings
++      //
++      if (device == DEVICE_HERMES_LITE || device == DEVICE_HERMES_LITE2 ||
++          device == NEW_DEVICE_HERMES_LITE || device == NEW_DEVICE_HERMES_LITE2) {
++        if (rev_power > fwd_power) {
++          fwd_power   = alex_reverse_power;
++          rev_power   = alex_forward_power;
++        }
+       }
+-    }
+ 
+-    fwd_power = fwd_power - fwd_cal_offset;
+-    rev_power = rev_power - rev_cal_offset;
++      fwd_power = fwd_power - fwd_cal_offset;
++      rev_power = rev_power - rev_cal_offset;
+ 
+-    if (fwd_power < 0) { fwd_power = 0; }
++      if (fwd_power < 0) { fwd_power = 0; }
+ 
+-    if (rev_power < 0) { rev_power = 0; }
++      if (rev_power < 0) { rev_power = 0; }
++
++      v1 = ((double)fwd_power / 4095.0) * constant1;
++      tx->fwd = (v1 * v1) / constant2;
++      v1 = ((double)rev_power / 4095.0) * constant1;
++      tx->rev = (v1 * v1) / rconstant2;
++    }
+ 
+-    v1 = ((double)fwd_power / 4095.0) * constant1;
+-    tx->fwd = (v1 * v1) / constant2;
+-    v1 = ((double)rev_power / 4095.0) * constant1;
+-    tx->rev = (v1 * v1) / rconstant2;
+     //
+     // compute_power does an interpolation is user-supplied pairs of
+     // data points (measured by radio, measured by external watt meter)
