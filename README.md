@@ -21,3 +21,8 @@ Whats inside?
 
 - [piHPSDR stable v0.4 – ATU automation, PA measurement, patches, tests and installation](how-to-install/piHPSDR/SAUBerry9-v0.4/README.md)
 - [ATU-100 I²C firmware v0.3](atu-100/ATU100_I2C_v0.3)
+
+### AF gain update (20.12.2026)
+
+- [Radioberry Console Application v2.4.3 – 1 dB AF gain steps](Radioberry_Console/Software/Application_v2.4.3/README.md)
+- [Required piHPSDR AF gain CAT patch for SAUBerry9 v0.4](how-to-install/piHPSDR/SAUBerry9-AF-Gain-v0.1/README.md)
