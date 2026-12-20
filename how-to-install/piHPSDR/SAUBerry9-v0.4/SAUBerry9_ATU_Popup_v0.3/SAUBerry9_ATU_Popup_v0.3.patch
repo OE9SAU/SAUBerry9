@@ -1,0 +1,433 @@
+diff --git a/Makefile b/Makefile
+index a864b59..79227a4 100644
+--- a/Makefile
++++ b/Makefile
+@@ -547,6 +547,7 @@ src/atu.h \
+ src/atu_i2c.h \
+ src/atu_logic.h \
+ src/atu_popup.h \
++src/atu_popup_position.h \
+ src/message.h \
+ src/meter.h \
+ src/meter_menu.h \
+@@ -1239,7 +1240,8 @@ src/vfo.o: src/mode.h
+ 
+ # SAUBerry9 ATU dependencies
+ src/radio.o src/exit_menu.o: src/atu.h
++src/radio.o: src/atu_popup.h
+ src/atu.o: src/atu.h src/atu_i2c.h src/atu_logic.h src/atu_popup.h src/radio.h src/main.h src/band.h src/vfo.h src/ext.h
+ src/atu_i2c.o: src/atu_i2c.h
+ src/atu_logic.o: src/atu_logic.h src/atu_i2c.h
+-src/atu_popup.o: src/atu_popup.h src/atu_logic.h src/atu_i2c.h
++src/atu_popup.o: src/atu_popup.h src/atu_logic.h src/atu_i2c.h src/atu_popup_position.h
+diff --git a/src/atu.c b/src/atu.c
+index b1ab5e7..5570577 100644
+--- a/src/atu.c
++++ b/src/atu.c
+@@ -160,6 +160,10 @@ void atu_start(void) {
+         g_message("SAUBerry9 ATU: nur lokales Protocol 1 mit TX");
+         return;
+     }
++    if (!atu_popup_available()) {
++        g_message("SAUBerry9 ATU: Popup-Overlay fehlt; ATU bleibt deaktiviert");
++        return;
++    }
+     automatic = !strcmp(mode,"1");
+     memset(&logic, 0, sizeof(logic));
+     memset(&shared, 0, sizeof(shared));
+@@ -168,7 +172,7 @@ void atu_start(void) {
+     g_atomic_int_set(&owns_tune, 0);
+     worker = g_thread_new("sauberry9-atu", poller, NULL);
+     timer = g_timeout_add_full(G_PRIORITY_DEFAULT, 50, tick, NULL, NULL);
+-    g_message("SAUBerry9 ATU v0.2: %s, /dev/i2c-1 0x30",
++    g_message("SAUBerry9 ATU v0.3: %s, /dev/i2c-1 0x30",
+               automatic ? "automatisches TUNE" : "Monitor (keine automatische HF)");
+ }
+ 
+diff --git a/src/atu_popup.c b/src/atu_popup.c
+index 63d0cd7..8147572 100644
+--- a/src/atu_popup.c
++++ b/src/atu_popup.c
+@@ -1,9 +1,22 @@
+-/* SAUBerry9 OE9SAU - nonmodal GTK3 popup, GPL-2.0-or-later */
++/* SAUBerry9 OE9SAU - movable in-window GTK3 ATU popup v0.3, GPL-2.0-or-later.
++ * Overlay is inside the main application, not a separately positioned
++ * top-level window: works with Wayland and X11 window managers. */
+ #include "atu_popup.h"
++#include "atu_popup_position.h"
+ #include <stdio.h>
++#include <string.h>
++#include <math.h>
+ 
+-static GtkWidget *window, *status_label, *measure, *detail, *button;
++#define POSITION_FILE "atu_popup_position.ini"
++
++static GtkWidget *host, *panel, *status_label, *swr_label, *power_label, *detail, *button;
++static GtkGesture *drag;
++static GtkCssProvider *style;
++static GdkScreen *style_screen;
+ static bool cancelled, active;
++static bool have_position, dirty, dragging, have_drag_root;
++static int pos_x, pos_y, actual_x, actual_y, drag_x, drag_y;
++static double root_x, root_y;
+ 
+ static const char *message(AtuResult r) {
+     switch (r) {
+@@ -25,81 +38,266 @@ static const char *message(AtuResult r) {
+     }
+ }
+ 
++static const char *status_color(AtuResult r) {
++    if (r == AR_WAIT || r == AR_TUNING) return "#F6CE69";
++    if (r == AR_DONE) return "#74E2A6";
++    if (r == AR_NONE) return "#E7EDF2";
++    return "#FF9292";
++}
++
++static void load_position(void) {
++    GKeyFile *key = g_key_file_new();
++    GError *error = NULL;
++    have_position = dirty = false;
++    pos_x = pos_y = 0;
++    if (g_key_file_load_from_file(key, POSITION_FILE, G_KEY_FILE_NONE, NULL)) {
++        int x = g_key_file_get_integer(key, "Popup", "X", &error);
++        if (!error) {
++            int y = g_key_file_get_integer(key, "Popup", "Y", &error);
++            if (!error && x >= 0 && y >= 0) {
++                pos_x = x;
++                pos_y = y;
++                have_position = true;
++            }
++        }
++        g_clear_error(&error);
++    }
++    g_key_file_unref(key);
++}
++
++static void save_position(void) {
++    if (!have_position || !dirty) return;
++    GKeyFile *key = g_key_file_new();
++    g_key_file_set_integer(key, "Popup", "X", pos_x);
++    g_key_file_set_integer(key, "Popup", "Y", pos_y);
++    gsize length = 0;
++    gchar *contents = g_key_file_to_data(key, &length, NULL);
++    GError *error = NULL;
++    if (g_file_set_contents(POSITION_FILE, contents, length, &error)) {
++        dirty = false;
++    } else {
++        g_warning("SAUBerry9 ATU: Popup-Position nicht gespeichert: %s", error->message);
++        g_clear_error(&error);
++    }
++    g_free(contents);
++    g_key_file_unref(key);
++}
++
++/* GtkOverlay positions the child relative to its main content, independent
++ * of the window manager. Clamp on every layout to handle smaller screens. */
++static gboolean child_position(GtkOverlay *overlay, GtkWidget *child,
++                               GdkRectangle *allocation, gpointer unused) {
++    (void)unused;
++    if (child != panel) return FALSE;
++    GtkRequisition natural;
++    gtk_widget_get_preferred_size(child, NULL, &natural);
++    int w = MAX(1, gtk_widget_get_allocated_width(GTK_WIDGET(overlay)));
++    int h = MAX(1, gtk_widget_get_allocated_height(GTK_WIDGET(overlay)));
++    int pw = MIN(w, natural.width);
++    int ph = MIN(h, natural.height);
++    actual_x = have_position ? atu_position_clamp(pos_x, w, pw) : atu_position_center(w, pw);
++    actual_y = have_position ? atu_position_clamp(pos_y, h, ph) : atu_position_center(h, ph);
++    *allocation = (GdkRectangle){actual_x, actual_y, pw, ph};
++    return TRUE;
++}
++
++static void host_destroyed(GtkWidget *widget, gpointer unused) {
++    (void)widget; (void)unused;
++    host = NULL;
++}
++
++GtkWidget *atu_popup_wrap(GtkWidget *content) {
++    const char *mode = g_getenv("SAUBERRY9_ATU");
++    if (!mode || (strcmp(mode, "monitor") && strcmp(mode, "1"))) return content;
++    host = gtk_overlay_new();
++    gtk_container_add(GTK_CONTAINER(host), content);
++    g_signal_connect(host, "get-child-position", G_CALLBACK(child_position), NULL);
++    g_signal_connect(host, "destroy", G_CALLBACK(host_destroyed), NULL);
++    load_position();
++    return host;
++}
++
++bool atu_popup_available(void) { return host != NULL; }
++
++static bool drag_root(GtkGestureDrag *gesture, double *x, double *y) {
++    GdkEventSequence *seq = gtk_gesture_single_get_current_sequence(GTK_GESTURE_SINGLE(gesture));
++    const GdkEvent *e = gtk_gesture_get_last_event(GTK_GESTURE(gesture), seq);
++    return e && gdk_event_get_root_coords(e, x, y);
++}
++
++static void drag_begin(GtkGestureDrag *gesture, double x, double y, gpointer unused) {
++    (void)x; (void)y; (void)unused;
++    if (!host || !panel) return;
++    dragging = true;
++    drag_x = actual_x;
++    drag_y = actual_y;
++    have_drag_root = drag_root(gesture, &root_x, &root_y);
++    gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
++}
++static void drag_update(GtkGestureDrag *gesture, double dx, double dy, gpointer unused) {
++    (void)unused;
++    if (!dragging || !host || !panel) return;
++    double x, y;
++    if (have_drag_root && drag_root(gesture, &x, &y)) {
++        dx = x - root_x;
++        dy = y - root_y;
++    }
++    int w = gtk_widget_get_allocated_width(host), h = gtk_widget_get_allocated_height(host);
++    int pw = gtk_widget_get_allocated_width(panel), ph = gtk_widget_get_allocated_height(panel);
++    int nx = atu_position_clamp(drag_x + (int)lround(dx), w, pw);
++    int ny = atu_position_clamp(drag_y + (int)lround(dy), h, ph);
++    if (nx != actual_x || ny != actual_y || have_position) {
++        if (!have_position || nx != pos_x || ny != pos_y) {
++            have_position = dirty = true;
++            pos_x = nx; pos_y = ny;
++            gtk_widget_queue_allocate(host);
++        }
++    }
++}
++static void drag_end(GtkGestureDrag *gesture, double dx, double dy, gpointer unused) {
++    drag_update(gesture, dx, dy, unused);
++    dragging = false;
++    /* Avoid a synchronous file write while the ATU owns a carrier.
++       The usual hide/stop path will persist a position changed during TUNE. */
++    if (!active) save_position();
++}
++
+ static void clicked(GtkButton *b, gpointer data) {
+     (void)b; (void)data;
+     if (active) cancelled = true;
+     else atu_popup_hide();
+ }
+-static gboolean closed(GtkWidget *w, GdkEvent *e, gpointer data) {
+-    (void)w; (void)e; (void)data;
+-    if (active) cancelled = true;
+-    else atu_popup_hide();
+-    return TRUE;
++
++static void panel_destroyed(GtkWidget *w, gpointer unused) {
++    (void)w; (void)unused;
++    if (style && style_screen)
++        gtk_style_context_remove_provider_for_screen(style_screen, GTK_STYLE_PROVIDER(style));
++    g_clear_object(&style);
++    g_clear_object(&style_screen);
++    g_clear_object(&drag);
++    panel = status_label = swr_label = power_label = detail = button = NULL;
++    dragging = false;
+ }
+-static void create(GtkWindow *parent) {
+-    window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+-    gtk_window_set_title(GTK_WINDOW(window), "SAUBerry9 – ATU-100");
+-    gtk_window_set_transient_for(GTK_WINDOW(window), parent);
+-    gtk_window_set_destroy_with_parent(GTK_WINDOW(window), TRUE);
+-    gtk_window_set_modal(GTK_WINDOW(window), FALSE);
+-    gtk_window_set_keep_above(GTK_WINDOW(window), TRUE);
+-    gtk_window_set_resizable(GTK_WINDOW(window), FALSE);
+-    gtk_window_set_position(GTK_WINDOW(window), GTK_WIN_POS_CENTER_ON_PARENT);
+-    gtk_container_set_border_width(GTK_CONTAINER(window), 16);
+-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+-    gtk_container_add(GTK_CONTAINER(window), box);
++
++static GtkWidget *measurement(GtkWidget *row, const char *label, GtkWidget **value) {
++    GtkWidget *col = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
++    GtkWidget *title = gtk_label_new(label);
++    gtk_widget_set_name(title, "sb9-atu-caption");
++    *value = gtk_label_new("—");
++    gtk_box_pack_start(GTK_BOX(col), title, FALSE, FALSE, 0);
++    gtk_box_pack_start(GTK_BOX(col), *value, FALSE, FALSE, 0);
++    gtk_box_pack_start(GTK_BOX(row), col, TRUE, TRUE, 0);
++    return col;
++}
++
++static void create(void) {
++    panel = gtk_event_box_new();
++    gtk_widget_set_name(panel, "sb9-atu-panel");
++    gtk_event_box_set_visible_window(GTK_EVENT_BOX(panel), TRUE);
++    gtk_widget_set_size_request(panel, 290, -1);
++    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
++    gtk_container_set_border_width(GTK_CONTAINER(box), 12);
++    gtk_container_add(GTK_CONTAINER(panel), box);
++    GtkWidget *header = gtk_event_box_new();
++    gtk_widget_set_name(header, "sb9-atu-drag");
++    GtkWidget *title = gtk_label_new("ATU-100  ·  Verschieben");
++    gtk_widget_set_margin_top(title, 6);
++    gtk_widget_set_margin_bottom(title, 6);
++    gtk_container_add(GTK_CONTAINER(header), title);
++    gtk_box_pack_start(GTK_BOX(box), header, FALSE, FALSE, 0);
++    drag = gtk_gesture_drag_new(header);
++    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(drag), GDK_BUTTON_PRIMARY);
++    gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(drag), FALSE);
++    g_signal_connect(drag, "drag-begin", G_CALLBACK(drag_begin), NULL);
++    g_signal_connect(drag, "drag-update", G_CALLBACK(drag_update), NULL);
++    g_signal_connect(drag, "drag-end", G_CALLBACK(drag_end), NULL);
++
+     status_label = gtk_label_new("");
+-    measure = gtk_label_new("");
+-    detail = gtk_label_new("");
+-    button = gtk_button_new_with_label("Abbrechen");
++    gtk_label_set_line_wrap(GTK_LABEL(status_label), TRUE);
++    gtk_label_set_max_width_chars(GTK_LABEL(status_label), 30);
++    gtk_label_set_justify(GTK_LABEL(status_label), GTK_JUSTIFY_CENTER);
+     gtk_box_pack_start(GTK_BOX(box), status_label, FALSE, FALSE, 0);
+-    gtk_box_pack_start(GTK_BOX(box), measure, FALSE, FALSE, 0);
++
++    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
++    measurement(row, "SWR", &swr_label);
++    measurement(row, "Leistung", &power_label);
++    gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
++    detail = gtk_label_new("L=—   C=—   LC=—");
+     gtk_box_pack_start(GTK_BOX(box), detail, FALSE, FALSE, 0);
++    button = gtk_button_new_with_label("Abbrechen");
++    gtk_widget_set_size_request(button, -1, 38);
+     gtk_box_pack_start(GTK_BOX(box), button, FALSE, FALSE, 0);
+     g_signal_connect(button, "clicked", G_CALLBACK(clicked), NULL);
+-    g_signal_connect(window, "delete-event", G_CALLBACK(closed), NULL);
++    g_signal_connect(panel, "destroy", G_CALLBACK(panel_destroyed), NULL);
++
++    static const char *css =
++        "#sb9-atu-panel { background-color: #1c242c; border: 1px solid #536474; border-radius: 6px; }"
++        "#sb9-atu-panel label { color: #E7EDF2; }"
++        "#sb9-atu-drag { background-color: #293644; border-radius: 3px; }"
++        "#sb9-atu-drag label { font-weight: bold; color: #E7EDF2; }"
++        "#sb9-atu-caption { color: #B7C4D0; }"
++        "#sb9-atu-panel button { background-image: none; background-color: #344454; "
++        "border-color: #607387; color: #F2F5F8; }"
++        "#sb9-atu-panel button:active { background-color: #486077; }";
++    style = gtk_css_provider_new();
++    gtk_css_provider_load_from_data(style, css, -1, NULL);
++    style_screen = g_object_ref(gtk_widget_get_screen(host));
++    gtk_style_context_add_provider_for_screen(style_screen, GTK_STYLE_PROVIDER(style),
++                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
++
++    gtk_widget_show_all(box);
++    gtk_widget_set_no_show_all(panel, TRUE);
++    gtk_overlay_add_overlay(GTK_OVERLAY(host), panel);
++    gtk_overlay_set_overlay_pass_through(GTK_OVERLAY(host), panel, FALSE);
+ }
++
+ void atu_popup_update(GtkWindow *parent, const AtuLogic *s, bool monitor,
+                       unsigned long ok, unsigned long errors) {
+-    if (!window) create(parent);
++    (void)parent; (void)ok; (void)errors; /* diagnostics stay in the controller */
++    if (!host) { cancelled = true; return; }
++    if (!panel) create();
+     active = s->active;
+     char line[256];
+-    snprintf(line, sizeof(line), "<b>%s</b>%s", message(s->result),
+-             monitor ? " (Monitor)" : "");
++    const char *color = status_color(s->result);
++    snprintf(line, sizeof(line), "<span foreground=\"%s\" weight=\"bold\">%s%s</span>",
++             color, message(s->result), monitor ? " (Monitor)" : "");
+     gtk_label_set_markup(GTK_LABEL(status_label), line);
+     const AtuFrame *f = &s->frame;
+     bool last = (s->result == AR_DONE || s->result == AR_MATCH_FAILED) &&
+                 (atu_flags(f) & ATU_LAST_VALID) && f->bytes[24] == atu_status(f);
+     bool live = active && (atu_flags(f) & ATU_RF);
+     if (last || live) {
+-        snprintf(line, sizeof(line), "<span size=\"x-large\"><b>SWR %.2f   %.1f W</b></span>",
+-                 atu_u16(f, last ? 14 : 3)/100.0,
++        snprintf(line, sizeof(line), "<span size=\"xx-large\" weight=\"bold\" foreground=\"%s\">%.2f</span>",
++                 color, atu_u16(f, last ? 14 : 3)/100.0);
++        gtk_label_set_markup(GTK_LABEL(swr_label), line);
++        snprintf(line, sizeof(line), "<span size=\"xx-large\" weight=\"bold\">%.1f W</span>",
+                  atu_u16(f, last ? 19 : 11)/10.0);
++        gtk_label_set_markup(GTK_LABEL(power_label), line);
++        snprintf(line, sizeof(line), "L=%u   C=%u   LC=%u",
++                 f->bytes[last ? 21 : 5], f->bytes[last ? 22 : 6],
++                 f->bytes[last ? 23 : 7]);
+     } else {
+-        snprintf(line, sizeof(line), "<span size=\"x-large\">SWR —   — W</span>");
++        gtk_label_set_markup(GTK_LABEL(swr_label), "<span size=\"xx-large\">—</span>");
++        gtk_label_set_markup(GTK_LABEL(power_label), "<span size=\"xx-large\">— W</span>");
++        snprintf(line, sizeof(line), "L=—   C=—   LC=—");
+     }
+-    gtk_label_set_markup(GTK_LABEL(measure), line);
+-    if (last || live)
+-        snprintf(line, sizeof(line), "L=%u   C=%u   LC=%u    |    I²C %lu OK / %lu ERR",
+-                 f->bytes[last ? 21 : 5], f->bytes[last ? 22 : 6],
+-                 f->bytes[last ? 23 : 7], ok, errors);
+-    else
+-        snprintf(line, sizeof(line), "I²C %lu OK / %lu ERR", ok, errors);
+     gtk_label_set_text(GTK_LABEL(detail), line);
+     gtk_button_set_label(GTK_BUTTON(button), active ? "Abbrechen" : "Schließen");
+-    if (!gtk_widget_get_visible(window)) gtk_widget_show_all(window);
++    if (!gtk_widget_get_visible(panel)) gtk_widget_show(panel);
+ }
++
+ bool atu_popup_cancelled(void) {
+     bool answer = cancelled;
+     cancelled = false;
+     return answer;
+ }
+ void atu_popup_hide(void) {
+-    if (window) gtk_widget_hide(window);
++    if (panel) gtk_widget_hide(panel);
++    dragging = false;
++    save_position();
+     active = cancelled = false;
+ }
+ void atu_popup_destroy(void) {
+-    if (window) gtk_widget_destroy(window);
+-    window = status_label = measure = detail = button = NULL;
+-    active = cancelled = false;
++    atu_popup_hide();
++    if (panel) gtk_widget_destroy(panel);
+ }
+diff --git a/src/atu_popup.h b/src/atu_popup.h
+index efbcd0d..ae7bfce 100644
+--- a/src/atu_popup.h
++++ b/src/atu_popup.h
+@@ -3,6 +3,8 @@
+ #define SAUBERRY9_ATU_POPUP_H
+ #include <gtk/gtk.h>
+ #include "atu_logic.h"
++GtkWidget *atu_popup_wrap(GtkWidget *content);
++bool atu_popup_available(void);
+ void atu_popup_update(GtkWindow *parent, const AtuLogic *s, bool monitor,
+                       unsigned long ok, unsigned long errors);
+ bool atu_popup_cancelled(void);
+diff --git a/src/atu_popup_position.h b/src/atu_popup_position.h
+new file mode 100644
+index 0000000..9060663
+--- /dev/null
++++ b/src/atu_popup_position.h
+@@ -0,0 +1,11 @@
++/* SAUBerry9 OE9SAU - popup coordinate helper, GPL-2.0-or-later */
++#ifndef SAUBERRY9_ATU_POPUP_POSITION_H
++#define SAUBERRY9_ATU_POPUP_POSITION_H
++static inline int atu_position_clamp(int pos, int extent, int size) {
++    const int limit = extent > size ? extent - size : 0;
++    return pos < 0 ? 0 : (pos > limit ? limit : pos);
++}
++static inline int atu_position_center(int extent, int size) {
++    return extent > size ? (extent - size) / 2 : 0;
++}
++#endif
+diff --git a/src/radio.c b/src/radio.c
+index 0584592..7728891 100644
+--- a/src/radio.c
++++ b/src/radio.c
+@@ -40,6 +40,7 @@
+ #include "mode.h"
+ #include "radio.h"
+ #include "atu.h"
++#include "atu_popup.h"
+ #include "receiver.h"
+ #include "transmitter.h"
+ #include "agc.h"
+@@ -730,7 +731,7 @@ static void radio_create_visual() {
+   fixed = gtk_fixed_new();
+   g_object_ref(topgrid);  // so it does not get deleted
+   gtk_container_remove(GTK_CONTAINER(top_window), topgrid);
+-  gtk_container_add(GTK_CONTAINER(top_window), fixed);
++  gtk_container_add(GTK_CONTAINER(top_window), atu_popup_wrap(fixed));
+   //t_print("radio: vfo_init\n");
+   int my_height = full_screen ? screen_height : display_height;
+   int my_width  = full_screen ? screen_width  : display_width;

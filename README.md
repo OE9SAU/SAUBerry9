@@ -16,3 +16,19 @@ Whats inside?
 
 ![CaseFront](/pics/front_draft.png)
 ![CaseFront](/pics/console.png)
+
+## Tested SAUBerry9 software (19.12.2026)
+
+- [piHPSDR stable v0.4 – ATU automation, PA measurement, patches, tests and installation](how-to-install/piHPSDR/SAUBerry9-v0.4/README.md)
+- [ATU-100 I²C firmware v0.3](atu-100/ATU100_I2C_v0.3)
+
+### AF gain update (20.12.2026)
+
+- [Radioberry Console Application v2.4.3 – 1 dB AF gain steps](Radioberry_Console/Software/Application_v2.4.3/README.md)
+- [Required piHPSDR AF gain CAT patch for SAUBerry9 v0.4](how-to-install/piHPSDR/SAUBerry9-AF-Gain-v0.1/README.md)
+
+### AF encoder mute update (20.12.2026)
+
+- [Radioberry Console Application v2.4.4 – AF mute and previous-volume restore](Radioberry_Console/Software/Application_v2.4.4/README.md)
+- [Pico firmware AF_Mute_v0.1 – GPIO21 / KM17](Radioberry_Console/Software/Firmware/AF_Mute_v0.1/README.md)
+- Successfully hardware-tested by OE9SAU: -21 dB → -40 dB → -21 dB. Previous application and firmware retained.

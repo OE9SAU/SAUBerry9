@@ -1,0 +1,687 @@
+diff --git a/Makefile b/Makefile
+index 6f72e1c..e6d6bc7 100644
+--- a/Makefile
++++ b/Makefile
+@@ -451,6 +451,10 @@ src/i2c.c \
+ src/iambic.c \
+ src/led.c \
+ src/main.c \
++src/atu.c \
++src/atu_i2c.c \
++src/atu_logic.c \
++src/atu_popup.c \
+ src/message.c \
+ src/meter.c \
+ src/meter_menu.c \
+@@ -539,6 +543,10 @@ src/iambic.h \
+ src/i2c.h \
+ src/led.h \
+ src/main.h \
++src/atu.h \
++src/atu_i2c.h \
++src/atu_logic.h \
++src/atu_popup.h \
+ src/message.h \
+ src/meter.h \
+ src/meter_menu.h \
+@@ -621,6 +629,10 @@ src/iambic.o \
+ src/i2c.o \
+ src/led.o \
+ src/main.o \
++src/atu.o \
++src/atu_i2c.o \
++src/atu_logic.o \
++src/atu_popup.o \
+ src/message.o \
+ src/meter.o \
+ src/meter_menu.o \
+@@ -1222,3 +1234,10 @@ src/sliders.o: src/receiver.h src/transmitter.h src/actions.h
+ src/store.o: src/bandstack.h
+ src/toolbar.o: src/gpio.h
+ src/vfo.o: src/mode.h
++
++# SAUBerry9 ATU dependencies
++src/radio.o src/exit_menu.o: src/atu.h
++src/atu.o: src/atu.h src/atu_i2c.h src/atu_logic.h src/atu_popup.h src/radio.h src/main.h src/band.h src/vfo.h src/ext.h
++src/atu_i2c.o: src/atu_i2c.h
++src/atu_logic.o: src/atu_logic.h src/atu_i2c.h
++src/atu_popup.o: src/atu_popup.h src/atu_logic.h src/atu_i2c.h
+diff --git a/src/atu.c b/src/atu.c
+new file mode 100644
+index 0000000..b1ab5e7
+--- /dev/null
++++ b/src/atu.c
+@@ -0,0 +1,183 @@
++/* SAUBerry9 OE9SAU - piHPSDR ATU100 v0.3 test integration, GPL-2.0-or-later.
++ * Only GTK main context controls radio or popup; I2C runs on one worker.
++ * Explicit opt-in; no remote ATU start, no changes to manual TUNE.
++ */
++#include <gtk/gtk.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <string.h>
++#include <unistd.h>
++#include "radio.h"
++#include "main.h"
++#include "band.h"
++#include "vfo.h"
++#include "ext.h"
++#include "atu.h"
++#include "atu_i2c.h"
++#include "atu_logic.h"
++#include "atu_popup.h"
++
++typedef struct {
++    AtuFrame frame;
++    gint64 stamp;           /* time BEFORE the snapshot, in monotonic ms */
++    guint64 sequence;
++    unsigned long ok, errors;
++    gboolean valid;
++} Publication;
++
++static GMutex mutex;
++static GThread *worker;
++static guint timer;
++static gint stopping, owns_tune; /* atomic across existing radio callers */
++static Publication shared;
++static AtuLogic logic;
++static guint64 seen;
++static bool automatic;
++static long long tx_freq;
++static int tx_mode;
++
++static gint64 now_ms(void) { return g_get_monotonic_time()/1000; }
++
++static gpointer poller(gpointer unused) {
++    (void)unused;
++    int fd = -1;
++    uint8_t token = 0;
++    while (!g_atomic_int_get(&stopping)) {
++        Publication p = {0};
++        char why[180];
++        p.stamp = now_ms();
++        if (fd < 0) fd = open("/dev/i2c-1", O_RDWR | O_CLOEXEC);
++        if (fd < 0) {
++            g_snprintf(why, sizeof(why), "open /dev/i2c-1: %s", g_strerror(errno));
++        } else {
++            token = atu_next_token(token);
++            p.valid = atu_snapshot(fd, token, &p.frame, why, sizeof(why)) == 0;
++            if (p.valid && now_ms()-p.stamp > ATU_FRESH_MS) {
++                p.valid = FALSE;
++                g_snprintf(why, sizeof(why), "Snapshot zu alt");
++            }
++        }
++        g_mutex_lock(&mutex);
++        p.sequence = shared.sequence+1;
++        p.ok = shared.ok + !!p.valid;
++        p.errors = shared.errors + !p.valid;
++        shared = p;
++        g_mutex_unlock(&mutex);
++        if (!p.valid && (p.errors == 1 || p.errors % 25 == 0))
++            g_message("SAUBerry9 ATU: I2C Fehler %lu: %s", p.errors, why);
++        /* 150 ms between poll starts, with 10 ms stop checks. */
++        while (!g_atomic_int_get(&stopping) && now_ms()-p.stamp < 150)
++            g_usleep(10000);
++    }
++    if (fd >= 0) close(fd);
++    return NULL;
++}
++
++void atu_note_tune_off(void) { g_atomic_int_set(&owns_tune, 0); }
++int atu_has_owned_tune(void) { return g_atomic_int_get(&owns_tune); }
++
++static void release_carrier(void) {
++    /* External TUNE-off hook clears ownership; never stop a new manual tone. */
++    if (g_atomic_int_compare_and_exchange(&owns_tune, 1, 0) && radio_get_tune()) {
++        radio_set_tune(0);
++        g_idle_add(ext_vfo_update, NULL);
++        g_message("SAUBerry9 ATU: TUNE AUS");
++    }
++}
++static bool legal_radio(void) {
++    return can_transmit && transmitter && !tx_out_of_band_allowed && !TxInhibit &&
++           !auto_tune_flag && !enable_auto_tune && TransmitAllowed();
++}
++
++static gboolean tick(gpointer unused) {
++    (void)unused;
++    Publication p;
++    g_mutex_lock(&mutex);
++    p = shared;
++    g_mutex_unlock(&mutex);
++    gint64 now = now_ms();
++    bool fresh = p.sequence != seen && p.valid;
++    seen = p.sequence;
++    bool previous_active = logic.active;
++    AtuResult previous_result = logic.result;
++    gint64 previous_end = logic.ended_ms;
++    bool owns = atu_has_owned_tune();
++    bool available = automatic && legal_radio() && !radio_is_transmitting();
++    bool ownership_ok = !automatic ||
++        (owns && radio_get_tune() && !radio_get_mox() && !vox && legal_radio() &&
++         vfo_get_tx_freq() == tx_freq && vfo_get_tx_mode() == tx_mode);
++    AtuInput in = {
++        .now_ms=now, .frame=fresh ? &p.frame : NULL, .frame_ms=p.stamp,
++        .automatic=automatic, .radio_available=available,
++        .ownership_ok=ownership_ok, .cancel=atu_popup_cancelled()
++    };
++    AtuAction action = atu_step(&logic, &in);
++    if (action == AA_START) {
++        /* Re-check immediately before TX; use original tune drive settings. */
++        if (legal_radio() && !radio_is_transmitting()) {
++            tx_freq = vfo_get_tx_freq();
++            tx_mode = vfo_get_tx_mode();
++            g_atomic_int_set(&owns_tune, 1);
++            radio_set_tune(1);
++            g_idle_add(ext_vfo_update, NULL);
++            if (radio_get_tune() && atu_has_owned_tune()) {
++                g_message("SAUBerry9 ATU: TUNE EIN, event=%u", logic.event);
++            } else {
++                release_carrier();
++                logic.active = false;
++                logic.result = AR_RADIO_CHANGED;
++                logic.ended_ms = now;
++            }
++        } else {
++            logic.active = false;
++            logic.result = AR_RADIO_BUSY;
++            logic.ended_ms = now;
++        }
++    } else if (action == AA_STOP) {
++        release_carrier();
++    }
++    if (logic.result != AR_NONE &&
++        (logic.result != previous_result || logic.active != previous_active ||
++         logic.ended_ms != previous_end || (logic.active && fresh))) {
++        atu_popup_update(GTK_WINDOW(top_window), &logic, !automatic, p.ok, p.errors);
++        if (!logic.active)
++            g_message("SAUBerry9 ATU: Ende, Ergebniscode=%d", logic.result);
++    }
++    if (!logic.active && logic.result != AR_NONE && now-logic.ended_ms >= ATU_SHOW_MS) {
++        atu_popup_hide();
++        logic.result = AR_NONE;
++    }
++    return G_SOURCE_CONTINUE;
++}
++
++void atu_start(void) {
++    if (worker) return;
++    const char *mode = g_getenv("SAUBERRY9_ATU");
++    if (!mode || (strcmp(mode,"monitor") && strcmp(mode,"1"))) return;
++    if (radio_is_remote) return;
++    /* Radioberry local Protocol 1 only in this test build. */
++    if (protocol != ORIGINAL_PROTOCOL || !can_transmit || !transmitter) {
++        g_message("SAUBerry9 ATU: nur lokales Protocol 1 mit TX");
++        return;
++    }
++    automatic = !strcmp(mode,"1");
++    memset(&logic, 0, sizeof(logic));
++    memset(&shared, 0, sizeof(shared));
++    seen = 0;
++    g_atomic_int_set(&stopping, 0);
++    g_atomic_int_set(&owns_tune, 0);
++    worker = g_thread_new("sauberry9-atu", poller, NULL);
++    timer = g_timeout_add_full(G_PRIORITY_DEFAULT, 50, tick, NULL, NULL);
++    g_message("SAUBerry9 ATU v0.2: %s, /dev/i2c-1 0x30",
++              automatic ? "automatisches TUNE" : "Monitor (keine automatische HF)");
++}
++
++void atu_stop(void) {
++    /* Stop carrier before waiting for a potentially blocked Linux I2C ioctl. */
++    release_carrier();
++    if (timer) { g_source_remove(timer); timer = 0; }
++    g_atomic_int_set(&stopping, 1);
++    if (worker) { g_thread_join(worker); worker = NULL; }
++    atu_popup_destroy();
++    memset(&logic, 0, sizeof(logic));
++}
+diff --git a/src/atu.h b/src/atu.h
+new file mode 100644
+index 0000000..d450527
+--- /dev/null
++++ b/src/atu.h
+@@ -0,0 +1,8 @@
++/* SAUBerry9 OE9SAU - piHPSDR integration, GPL-2.0-or-later */
++#ifndef SAUBERRY9_ATU_H
++#define SAUBERRY9_ATU_H
++void atu_start(void);
++void atu_stop(void);
++void atu_note_tune_off(void);
++int atu_has_owned_tune(void);
++#endif
+diff --git a/src/atu_i2c.c b/src/atu_i2c.c
+new file mode 100644
+index 0000000..5dff445
+--- /dev/null
++++ b/src/atu_i2c.c
+@@ -0,0 +1,108 @@
++/* SAUBerry9 OE9SAU - Linux I2C transport, GPL-2.0-or-later.
++ * Based on the tested stand-alone atu_test.c; no PTT or relay commands. */
++#include "atu_i2c.h"
++#include <errno.h>
++#include <linux/i2c.h>
++#include <linux/i2c-dev.h>
++#include <stdio.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#define FRAME_SIZE ATU_FRAME_SIZE
++#define REG_SNAPSHOT 0x11
++static uint8_t checksum(const uint8_t *r)
++{
++    uint8_t sum = 0;
++    for (size_t i = 0; i < FRAME_SIZE - 1; ++i)
++        sum = (uint8_t)(sum + r[i]);
++    return sum;
++}
++
++const char *atu_validate(const AtuFrame *frame, uint8_t token)
++{
++    const uint8_t *r = frame->bytes;
++    if (r[0] != 3) return "unerwartete Firmware-Version";
++    if (!token || r[0x1e] != token) return "Snapshot-Token falsch";
++    if (checksum(r) != r[0x1f]) return "Snapshot-Pruefsumme falsch";
++    if (r[1] > 1 || r[2] > 7 || r[5] > 127 ||
++        r[6] > 127 || r[7] > 1 || (r[0x0d] & 0xf0))
++        return "ungueltige Status-/Messdaten";
++    if (r[0x0d] & 2) {
++        if ((r[0x18] != 3 && r[0x18] != 6) ||
++            r[0x15] > 127 || r[0x16] > 127 || r[0x17] > 1)
++            return "ungueltige letzte Matchdaten";
++    }
++    return NULL;
++}
++
++static int xfer(int fd, struct i2c_msg *msgs, unsigned int count)
++{
++    struct i2c_rdwr_ioctl_data x = { .msgs = msgs, .nmsgs = count };
++    int n = ioctl(fd, I2C_RDWR, &x);
++    if (n == (int)count) return 0;
++    if (n >= 0) errno = EIO;
++    return -1;
++}
++
++static int write_reg(int fd, uint8_t reg, uint8_t val)
++{
++    uint8_t data[] = {reg, val};
++    struct i2c_msg m = {
++        .addr = ATU_ADDR, .flags = 0, .len = sizeof(data), .buf = data
++    };
++    return xfer(fd, &m, 1);
++}
++
++static int read_reg(int fd, uint8_t reg, uint8_t *val)
++{
++    /* Registeradresse + Repeated START + 1 Byte + NACK/STOP,
++       identisch zum erfolgreichen i2ctransfer-Test. */
++    struct i2c_msg msgs[2] = {
++        { .addr = ATU_ADDR, .flags = 0, .len = 1, .buf = &reg },
++        { .addr = ATU_ADDR, .flags = I2C_M_RD, .len = 1, .buf = val }
++    };
++    return xfer(fd, msgs, 2);
++}
++
++/* Never publish a partial frame. Always attempt release, even after errors. */
++int atu_snapshot(int fd, uint8_t token, AtuFrame *frame, char *why, size_t cap)
++{
++    uint8_t *r = frame->bytes;
++    int saved = 0;
++    int bad_reg = -1;
++    const char *stage = "Snapshot einfrieren";
++    if (write_reg(fd, REG_SNAPSHOT, token) < 0) {
++        saved = errno;
++    } else {
++        for (size_t i = 0; i < FRAME_SIZE; ++i) {
++            if (read_reg(fd, (uint8_t)i, r + i) < 0) {
++                saved = errno;
++                bad_reg = (int)i;
++                stage = "Register lesen";
++                break;
++            }
++        }
++    }
++
++    if (write_reg(fd, REG_SNAPSHOT, 0) < 0) {
++        int release_error = errno;
++        if (saved)
++            snprintf(why, cap, "%s (0x%02X): %s; Freigabe: %s",
++                     stage, bad_reg < 0 ? REG_SNAPSHOT : bad_reg,
++                     strerror(saved), strerror(release_error));
++        else
++            snprintf(why, cap, "Snapshot freigeben: %s", strerror(release_error));
++        return -1;
++    }
++    if (saved) {
++        snprintf(why, cap, "%s (0x%02X): %s",
++                 stage, bad_reg < 0 ? REG_SNAPSHOT : bad_reg, strerror(saved));
++        return -1;
++    }
++
++    const char *invalid = atu_validate(frame, token);
++    if (invalid) {
++        snprintf(why, cap, "%s", invalid);
++        return -1;
++    }
++    return 0;
++}
+diff --git a/src/atu_i2c.h b/src/atu_i2c.h
+new file mode 100644
+index 0000000..04e528b
+--- /dev/null
++++ b/src/atu_i2c.h
+@@ -0,0 +1,23 @@
++/* SAUBerry9 OE9SAU - ATU100 v0.3 host, GPL-2.0-or-later */
++#ifndef SAUBERRY9_ATU_I2C_H
++#define SAUBERRY9_ATU_I2C_H
++#include <stdint.h>
++#include <stddef.h>
++
++enum { ATU_FRAME_SIZE = 32, ATU_ADDR = 0x30 };
++enum { ATU_IDLE, ATU_REQUEST_RF, ATU_TUNING, ATU_DONE, ATU_ABORT,
++       ATU_TX_LOST, ATU_MATCH_FAILED, ATU_RF_TIMEOUT };
++enum { ATU_RF = 1, ATU_LAST_VALID = 2, ATU_READY = 4, ATU_BUSY = 8 };
++typedef struct {
++    uint8_t bytes[ATU_FRAME_SIZE];
++} AtuFrame;
++static inline unsigned atu_u16(const AtuFrame *f, unsigned i) {
++    return f->bytes[i] | ((unsigned)f->bytes[i+1] << 8);
++}
++static inline uint8_t atu_status(const AtuFrame *f) { return f->bytes[2]; }
++static inline uint8_t atu_flags(const AtuFrame *f) { return f->bytes[13]; }
++static inline uint8_t atu_event(const AtuFrame *f) { return f->bytes[25]; }
++static inline uint8_t atu_next_token(uint8_t t) { return t == 255 ? 1 : t+1; }
++const char *atu_validate(const AtuFrame *frame, uint8_t token);
++int atu_snapshot(int fd, uint8_t token, AtuFrame *frame, char *why, size_t cap);
++#endif
+diff --git a/src/atu_logic.c b/src/atu_logic.c
+new file mode 100644
+index 0000000..a1d5f56
+--- /dev/null
++++ b/src/atu_logic.c
+@@ -0,0 +1,68 @@
++/* SAUBerry9 OE9SAU - platform independent tune logic, GPL-2.0-or-later */
++#include "atu_logic.h"
++
++static AtuAction finish(AtuLogic *s, AtuResult result, int64_t now) {
++    AtuAction action = s->active && s->automatic ? AA_STOP : AA_NONE;
++    s->active = false;
++    s->result = result;
++    s->ended_ms = now;
++    return action;
++}
++
++AtuAction atu_step(AtuLogic *s, const AtuInput *in) {
++    const AtuFrame *f = in->frame;
++    int64_t now = in->now_ms;
++    if (f && (in->frame_ms > now || now-in->frame_ms > ATU_FRESH_MS)) f = NULL;
++    if (s->baseline && now-s->last_good_ms >= ATU_LINK_MS) {
++        s->baseline = false;
++        if (s->active) return finish(s, AR_LINK, now);
++    }
++    if (s->active) {
++        if (in->cancel) return finish(s, AR_CANCEL, now);
++        if (s->automatic && !in->ownership_ok) return finish(s, AR_RADIO_CHANGED, now);
++        if (now-s->started_ms >= ATU_MAX_MS) return finish(s, AR_LIMIT, now);
++    }
++    if (!f) return AA_NONE;
++    s->last_good_ms = in->frame_ms;
++    uint8_t event = atu_event(f), status = atu_status(f), flags = atu_flags(f);
++    if (!s->baseline) {
++        s->baseline = true;
++        s->event = event;
++        return AA_NONE; /* no start on initial/reconnected pending event */
++    }
++    if (s->active) {
++        if (event != s->event) {
++            s->event = event; /* consume it; never automatically restart */
++            return finish(s, AR_EVENT_CHANGED, now);
++        }
++        s->frame = *f;
++        /* End status wins over BUSY (PIC may wait for TX off). */
++        switch (status) {
++            case ATU_DONE:         return finish(s, AR_DONE, now);
++            case ATU_ABORT:        return finish(s, AR_ABORT, now);
++            case ATU_TX_LOST:      return finish(s, AR_TX_LOST, now);
++            case ATU_MATCH_FAILED: return finish(s, AR_MATCH_FAILED, now);
++            case ATU_RF_TIMEOUT:   return finish(s, AR_RF_TIMEOUT, now);
++            default: break;
++        }
++        if (!(flags & ATU_READY) || !(flags & ATU_BUSY))
++            return finish(s, AR_NOT_READY, now);
++        if (status == ATU_TUNING) s->result = AR_TUNING;
++        else if (status != ATU_REQUEST_RF || s->result == AR_TUNING)
++            return finish(s, AR_EVENT_CHANGED, now);
++        return AA_NONE;
++    }
++    if (event == s->event) return AA_NONE;
++    s->event = event; /* consume even refused or missed events */
++    if (status != ATU_REQUEST_RF) return AA_NONE;
++    s->frame = *f;
++    if (!(flags & ATU_READY) || !(flags & ATU_BUSY))
++        return finish(s, AR_NOT_READY, now);
++    if (in->automatic && (!in->radio_available || (flags & ATU_RF)))
++        return finish(s, AR_RADIO_BUSY, now);
++    s->active = true;
++    s->automatic = in->automatic;
++    s->started_ms = now;
++    s->result = AR_WAIT;
++    return in->automatic ? AA_START : AA_NONE;
++}
+diff --git a/src/atu_logic.h b/src/atu_logic.h
+new file mode 100644
+index 0000000..16b4f25
+--- /dev/null
++++ b/src/atu_logic.h
+@@ -0,0 +1,29 @@
++/* SAUBerry9 OE9SAU - platform independent tune logic, GPL-2.0-or-later */
++#ifndef SAUBERRY9_ATU_LOGIC_H
++#define SAUBERRY9_ATU_LOGIC_H
++#include <stdbool.h>
++#include <stdint.h>
++#include "atu_i2c.h"
++enum { ATU_LINK_MS=750, ATU_FRESH_MS=350, ATU_MAX_MS=30000, ATU_SHOW_MS=5000 };
++typedef enum {
++    AR_NONE, AR_WAIT, AR_TUNING, AR_DONE, AR_ABORT, AR_TX_LOST,
++    AR_MATCH_FAILED, AR_RF_TIMEOUT, AR_LINK, AR_LIMIT, AR_RADIO_BUSY,
++    AR_RADIO_CHANGED, AR_CANCEL, AR_EVENT_CHANGED, AR_NOT_READY
++} AtuResult;
++typedef enum { AA_NONE, AA_START, AA_STOP } AtuAction;
++typedef struct {
++    bool baseline, active, automatic;
++    uint8_t event;
++    int64_t last_good_ms, started_ms, ended_ms;
++    AtuResult result;
++    AtuFrame frame;
++} AtuLogic;
++typedef struct {
++    int64_t now_ms;
++    /* Non-NULL only for a newly received, validated, timely snapshot. */
++    const AtuFrame *frame;
++    int64_t frame_ms;
++    bool automatic, radio_available, ownership_ok, cancel;
++} AtuInput;
++AtuAction atu_step(AtuLogic *s, const AtuInput *in);
++#endif
+diff --git a/src/atu_popup.c b/src/atu_popup.c
+new file mode 100644
+index 0000000..63d0cd7
+--- /dev/null
++++ b/src/atu_popup.c
+@@ -0,0 +1,105 @@
++/* SAUBerry9 OE9SAU - nonmodal GTK3 popup, GPL-2.0-or-later */
++#include "atu_popup.h"
++#include <stdio.h>
++
++static GtkWidget *window, *status_label, *measure, *detail, *button;
++static bool cancelled, active;
++
++static const char *message(AtuResult r) {
++    switch (r) {
++        case AR_WAIT: return "Warte auf HF …";
++        case AR_TUNING: return "Stimme ab …";
++        case AR_DONE: return "Abstimmung erfolgreich";
++        case AR_ABORT: return "Am ATU abgebrochen";
++        case AR_TX_LOST: return "HF verloren";
++        case AR_MATCH_FAILED: return "SWR-Ziel nicht erreicht";
++        case AR_RF_TIMEOUT: return "Keine ausreichende HF";
++        case AR_LINK: return "I²C-Verbindung unterbrochen";
++        case AR_LIMIT: return "Zeitlimit erreicht (30 s)";
++        case AR_RADIO_BUSY: return "TX belegt / nicht freigegeben";
++        case AR_RADIO_CHANGED: return "TX-Einstellung geändert / TUNE beendet";
++        case AR_CANCEL: return "Abgebrochen";
++        case AR_EVENT_CHANGED: return "ATU-Vorgang geändert";
++        case AR_NOT_READY: return "ATU nicht bereit";
++        default: return "";
++    }
++}
++
++static void clicked(GtkButton *b, gpointer data) {
++    (void)b; (void)data;
++    if (active) cancelled = true;
++    else atu_popup_hide();
++}
++static gboolean closed(GtkWidget *w, GdkEvent *e, gpointer data) {
++    (void)w; (void)e; (void)data;
++    if (active) cancelled = true;
++    else atu_popup_hide();
++    return TRUE;
++}
++static void create(GtkWindow *parent) {
++    window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
++    gtk_window_set_title(GTK_WINDOW(window), "SAUBerry9 – ATU-100");
++    gtk_window_set_transient_for(GTK_WINDOW(window), parent);
++    gtk_window_set_destroy_with_parent(GTK_WINDOW(window), TRUE);
++    gtk_window_set_modal(GTK_WINDOW(window), FALSE);
++    gtk_window_set_keep_above(GTK_WINDOW(window), TRUE);
++    gtk_window_set_resizable(GTK_WINDOW(window), FALSE);
++    gtk_window_set_position(GTK_WINDOW(window), GTK_WIN_POS_CENTER_ON_PARENT);
++    gtk_container_set_border_width(GTK_CONTAINER(window), 16);
++    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
++    gtk_container_add(GTK_CONTAINER(window), box);
++    status_label = gtk_label_new("");
++    measure = gtk_label_new("");
++    detail = gtk_label_new("");
++    button = gtk_button_new_with_label("Abbrechen");
++    gtk_box_pack_start(GTK_BOX(box), status_label, FALSE, FALSE, 0);
++    gtk_box_pack_start(GTK_BOX(box), measure, FALSE, FALSE, 0);
++    gtk_box_pack_start(GTK_BOX(box), detail, FALSE, FALSE, 0);
++    gtk_box_pack_start(GTK_BOX(box), button, FALSE, FALSE, 0);
++    g_signal_connect(button, "clicked", G_CALLBACK(clicked), NULL);
++    g_signal_connect(window, "delete-event", G_CALLBACK(closed), NULL);
++}
++void atu_popup_update(GtkWindow *parent, const AtuLogic *s, bool monitor,
++                      unsigned long ok, unsigned long errors) {
++    if (!window) create(parent);
++    active = s->active;
++    char line[256];
++    snprintf(line, sizeof(line), "<b>%s</b>%s", message(s->result),
++             monitor ? " (Monitor)" : "");
++    gtk_label_set_markup(GTK_LABEL(status_label), line);
++    const AtuFrame *f = &s->frame;
++    bool last = (s->result == AR_DONE || s->result == AR_MATCH_FAILED) &&
++                (atu_flags(f) & ATU_LAST_VALID) && f->bytes[24] == atu_status(f);
++    bool live = active && (atu_flags(f) & ATU_RF);
++    if (last || live) {
++        snprintf(line, sizeof(line), "<span size=\"x-large\"><b>SWR %.2f   %.1f W</b></span>",
++                 atu_u16(f, last ? 14 : 3)/100.0,
++                 atu_u16(f, last ? 19 : 11)/10.0);
++    } else {
++        snprintf(line, sizeof(line), "<span size=\"x-large\">SWR —   — W</span>");
++    }
++    gtk_label_set_markup(GTK_LABEL(measure), line);
++    if (last || live)
++        snprintf(line, sizeof(line), "L=%u   C=%u   LC=%u    |    I²C %lu OK / %lu ERR",
++                 f->bytes[last ? 21 : 5], f->bytes[last ? 22 : 6],
++                 f->bytes[last ? 23 : 7], ok, errors);
++    else
++        snprintf(line, sizeof(line), "I²C %lu OK / %lu ERR", ok, errors);
++    gtk_label_set_text(GTK_LABEL(detail), line);
++    gtk_button_set_label(GTK_BUTTON(button), active ? "Abbrechen" : "Schließen");
++    if (!gtk_widget_get_visible(window)) gtk_widget_show_all(window);
++}
++bool atu_popup_cancelled(void) {
++    bool answer = cancelled;
++    cancelled = false;
++    return answer;
++}
++void atu_popup_hide(void) {
++    if (window) gtk_widget_hide(window);
++    active = cancelled = false;
++}
++void atu_popup_destroy(void) {
++    if (window) gtk_widget_destroy(window);
++    window = status_label = measure = detail = button = NULL;
++    active = cancelled = false;
++}
+diff --git a/src/atu_popup.h b/src/atu_popup.h
+new file mode 100644
+index 0000000..efbcd0d
+--- /dev/null
++++ b/src/atu_popup.h
+@@ -0,0 +1,11 @@
++/* SAUBerry9 OE9SAU - nonmodal GTK3 popup, GPL-2.0-or-later */
++#ifndef SAUBERRY9_ATU_POPUP_H
++#define SAUBERRY9_ATU_POPUP_H
++#include <gtk/gtk.h>
++#include "atu_logic.h"
++void atu_popup_update(GtkWindow *parent, const AtuLogic *s, bool monitor,
++                      unsigned long ok, unsigned long errors);
++bool atu_popup_cancelled(void);
++void atu_popup_hide(void);
++void atu_popup_destroy(void);
++#endif
+diff --git a/src/exit_menu.c b/src/exit_menu.c
+index b3d45e4..6dd5d6c 100644
+--- a/src/exit_menu.c
++++ b/src/exit_menu.c
+@@ -26,6 +26,7 @@
+ #include "exit_menu.h"
+ #include "discovery.h"
+ #include "radio.h"
++#include "atu.h"
+ #include "new_protocol.h"
+ #include "old_protocol.h"
+ #ifdef SOAPYSDR
+@@ -43,6 +44,7 @@
+ static GtkWidget *dialog = NULL;
+ 
+ void stop_program() {
++  atu_stop();
+ #ifdef GPIO
+   gpio_close();
+   t_print("%s: GPIO closed\n", __FUNCTION__);
+diff --git a/src/radio.c b/src/radio.c
+index 039a95d..0584592 100644
+--- a/src/radio.c
++++ b/src/radio.c
+@@ -39,6 +39,7 @@
+ #include "main.h"
+ #include "mode.h"
+ #include "radio.h"
++#include "atu.h"
+ #include "receiver.h"
+ #include "transmitter.h"
+ #include "agc.h"
+@@ -326,6 +327,7 @@ int rx_height;
+ static void radio_restore_state();
+ 
+ void radio_stop() {
++  atu_stop();
+   if (can_transmit) {
+     t_print("radio_stop: TX: stop display update\n");
+     transmitter->displaying = 0;
+@@ -1537,6 +1539,7 @@ void radio_start_radio() {
+   }
+ 
+ #endif
++  atu_start();
+ }
+ 
+ void radio_change_receivers(int r) {
+@@ -1911,6 +1914,7 @@ void radio_set_tune(int state) {
+ 
+   // if state==tune, this function is a no-op
+   if (tune != state) {
++    if (!state) { atu_note_tune_off(); }
+     vox_cancel();
+ 
+     if (vox || mox) {

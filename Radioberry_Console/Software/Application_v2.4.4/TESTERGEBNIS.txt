@@ -1,0 +1,23 @@
+SAUBerry9 / OE9SAU – 20.12.2026
+rbc_comm v2.4.4 / Pico AF-Mute-Testfirmware
+
+Hosttests: PASS
+Host-Build mit -Wall -Wextra -Werror: PASS
+Zielbuild auf Raspberry Pi und Flashen des Pico: erfolgreich laut Anwender.
+Hardwaretest Mute/Restore: PASS
+
+Auszug aus dem Anwenderlog:
+[16:40:46.876] KEY  KM17
+[16:40:46.877] TX   ZZAX;
+[16:40:46.878] RX   ZZAX-21; (1 ms)
+[16:40:46.878] TX   ZZAX-40;
+[16:40:46.878] AF   MUTE EIN
+[16:40:47.224] KEY  KM17
+[16:40:47.224] TX   ZZAX;
+[16:40:47.225] RX   ZZAX-40; (2 ms)
+[16:40:47.226] TX   ZZAX-21;
+[16:40:47.226] AF   MUTE AUS
+
+Wiederholte Betätigung ebenfalls erfolgreich.
+Übrige Hardwarefunktionen und dauerhafte systemd-Umstellung:
+nicht separat bestätigt.

@@ -1,0 +1,6 @@
+PASS: all 128 L/C values, rounding and live/last LC orientation
+PASS: initial center, stored coordinate, dragging/clamping, smaller display
+PASS: full and incremental patches apply, produce identical results, reverse correctly
+PASS: ATU control/transport, radio integration and PA measurement files byte-identical to v0.3
+PASS: all existing ATU and PA unit tests
+PENDING: full GTK3/WDSP build, actual GTK theme appearance, touchscreen/mouse and RF tests on Raspberry Pi

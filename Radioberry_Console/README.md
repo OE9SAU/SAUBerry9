@@ -21,6 +21,13 @@ cd rbc_main
 git clone https://github.com/OE9SAU/SAUBerry9/tree/main/Radioberry_Console.git
 ```
 
+## SAUBerry9 – AF Mute update (20.12.2026)
+
+* [Application v2.4.4](Software/Application_v2.4.4/README.md): AF mute/restore using the AF encoder push switch.
+* [Pico firmware AF_Mute_v0.1](Software/Firmware/AF_Mute_v0.1/README.md): GPIO21 to GND, internal pull-up, debounced KM17 event.
+* Tested on SAUBerry9: -21 dB → -40 dB → -21 dB. Previous versions remain available.
+* [Application v2.4.3](Software/Application_v2.4.3/README.md): 1 dB AF gain steps.
+
 ## Version V1.0 Features
 * VFO controlled by single optical encoder
 * AF, AGC, RX GAIN and RIT controlled by 4 mechanical encoders

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SAUBerry9 PA-Test
+Comment=Separate piHPSDR PA and ATU monitor test
+Exec=/usr/bin/env SAUBERRY9_MEASURE=1 SAUBERRY9_ATU=monitor /home/pi/pihpsdr-pa-test/pihpsdr-pa
+Path=/home/pi/pihpsdr-pa-test
+Terminal=false
+Icon=applications-hamradio
+Categories=Network;HamRadio;

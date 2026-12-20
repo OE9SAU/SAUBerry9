@@ -1,0 +1,44 @@
+--- a/src/rigctl.c
++++ b/src/rigctl.c
+@@ -1427,6 +1427,41 @@
+ 
+       break;
+ 
++    case 'X': { // ZZAX: local SAUBerry9 AF gain in dB
++      // Query: ZZAX; -> ZZAX-24; or ZZAX+00;
++      // Set: ZZAX-24;   Relative: ZZAXU; / ZZAXD;
++      // Keep standard ZZAG/AG unchanged. Run on the normal CAT/GUI path.
++      if (receivers < 1 || !receiver[0] || !isfinite(receiver[0]->volume)) {
++        implemented = FALSE;
++        break;
++      }
++
++      int gain = (int)lround(fmax(-40.0, fmin(0.0, receiver[0]->volume)));
++      if (strcmp(command, "ZZAX;") == 0) {
++        snprintf(reply, 256, "ZZAX%+03d;", gain);
++        send_resp(client->fd, reply);
++      } else if (strcmp(command, "ZZAXU;") == 0 || strcmp(command, "ZZAXD;") == 0) {
++        gain += command[4] == 'U' ? 1 : -1;
++        if (gain < -40) gain = -40;
++        if (gain > 0) gain = 0;
++        set_af_gain(0, (double)gain);
++      } else if (strlen(command) == 8 && command[7] == ';' &&
++                 (command[4] == '+' || command[4] == '-') &&
++                 command[5] >= '0' && command[5] <= '9' &&
++                 command[6] >= '0' && command[6] <= '9') {
++        gain = 10 * (command[5] - '0') + command[6] - '0';
++        if (command[4] == '-') gain = -gain;
++        if (gain < -40 || gain > 0) {
++          implemented = FALSE;
++          break;
++        }
++        set_af_gain(0, (double)gain);
++      } else {
++        implemented = FALSE;
++      }
++      break;
++    }
++
+     default:
+       implemented = FALSE;
+       break;

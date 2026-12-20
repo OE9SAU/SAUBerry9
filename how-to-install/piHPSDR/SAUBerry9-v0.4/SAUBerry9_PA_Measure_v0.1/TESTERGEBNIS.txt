@@ -1,0 +1,5 @@
+PASS explicit opt-in and device guard
+PASS 0W, 420 ADC, 570 ADC, correct channel mapping even if REV > FWD
+PASS MCP9700 provisional 5V reference: ADC 588/589 => 21.8/21.9C
+ALL TESTS PASSED
+PASS: patch apply/reverse on exact DL1YCF source + ATU v0.2; eight ATU source files byte-identical.
