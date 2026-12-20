@@ -35,7 +35,7 @@ make -B rbc_comm
 ./rbc_comm -v
 ```
 
-Vor dem Firmwarewechsel den Dienst stoppen. Pico-Firmware gemäß deren README erstellen und flashen. piHPSDR mit aktivem RIGCTL auf TCP-Port 19090 weiterlaufen lassen.
+Vor dem Firmwarewechsel den Dienst stoppen. Die fertige [RadioBerry_Console_v2.4.4.uf2](../Firmware/bin/RadioBerry_Console_v2.4.4.uf2) herunterladen und gemäß Firmware-README flashen; alternativ selbst kompilieren. piHPSDR mit aktivem RIGCTL auf TCP-Port 19090 weiterlaufen lassen.
 
 ```bash
 clear

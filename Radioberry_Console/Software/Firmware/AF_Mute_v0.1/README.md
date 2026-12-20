@@ -14,9 +14,13 @@ und [rbc_comm v2.4.4](../../Application_v2.4.4/README.md).
 - Basis ist der bisherige Repository-Quelltext [rb_controller.c](../src/rb_controller.c), Original-Header V1.0.
   Die exakte Übereinstimmung dieses Basisquelltexts mit der alten v2.1-UF2 wurde nicht nachgewiesen; alte Firmware behalten und übrige Bedienelemente nach dem Flashen prüfen.
 
-## Build
+## Fertige Firmware
 
-Die Quelltexte wurden auf dem Raspberry Pi mit Pico SDK 1.5.1 kompiliert und die AF-Mute-Funktion am SAUBerry9 erfolgreich getestet. Die auf dem Gerät getestete UF2-Datei liegt für diesen Quellcode-Upload noch nicht vor.
+[RadioBerry_Console_v2.4.4.uf2](../bin/RadioBerry_Console_v2.4.4.uf2) – von OE9SAU im Repository hinterlegte Firmware (51.712 Bytes). Die AF-Mute-Funktion wurde am SAUBerry9 erfolgreich getestet. Für die Verwendung der fertigen UF2 ist kein erneuter Build erforderlich.
+
+## Build (optional)
+
+Die Quelltexte wurden auf dem Raspberry Pi mit Pico SDK 1.5.1 kompiliert. Der lokale Build erzeugt die Datei `RadioBerry_Console_Mute_Test.uf2`.
 
 Bei bereits vorhandenem Pico SDK direkt zum Build springen. Falls noch keines vorhanden ist:
 
@@ -42,8 +46,9 @@ ls -l build-pico/RadioBerry_Console_Mute_Test.uf2
 
 Vor dem Flashen die tatsächlich bisher verwendete UF2 sichern und
 `sudo systemctl stop rbc-comm.service` ausführen. Den Pico mit BOOTSEL
-in den USB-Massenspeichermodus versetzen und die erzeugte
-`RadioBerry_Console_Mute_Test.uf2` auf das Laufwerk RPI-RP2 kopieren.
+in den USB-Massenspeichermodus versetzen und die heruntergeladene
+`RadioBerry_Console_v2.4.4.uf2` (alternativ die selbst kompilierte
+`RadioBerry_Console_Mute_Test.uf2`) auf das Laufwerk RPI-RP2 kopieren.
 Anschließend den Pico anschließen und die Anwendung v2.4.4 testen.
 Die bisherige Firmware im Ordner [bin](../bin) bleibt unverändert.
 
