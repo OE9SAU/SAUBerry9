@@ -31,4 +31,5 @@ Whats inside?
 
 - [Radioberry Console Application v2.4.4 – AF mute and previous-volume restore](Radioberry_Console/Software/Application_v2.4.4/README.md)
 - [Pico firmware AF_Mute_v0.1 – GPIO21 / KM17](Radioberry_Console/Software/Firmware/AF_Mute_v0.1/README.md)
+- [Ready-to-flash Pico firmware v2.4.4](Radioberry_Console/Software/Firmware/bin/RadioBerry_Console_v2.4.4.uf2)
 - Successfully hardware-tested by OE9SAU: -21 dB → -40 dB → -21 dB. Previous application and firmware retained.
