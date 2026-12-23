@@ -8,6 +8,14 @@ My sincere thanks to Johan for the RadioBerry SDR project, John Melton for piHPS
 Rama VU3RDD and Deepu VU3TLD for suggestions and design reviews from the beginning of this project.
 
 
+## Encoder push update – v2.4.6 (23.12.2026)
+
+- [Radioberry Console Application v2.4.6 – AGC speed, RF gain reduce/restore and RIT clear](Software/Application_v2.4.6/README.md)
+- [Pico firmware source v2.4.6 – encoder push inputs GPIO21, GPIO22, GPIO26 and GPIO27](Software/Firmware/Encoder_Push_v2.4.6/README.md)
+- [Ready-to-flash Pico firmware v2.4.6](Software/Firmware/bin/RadioBerry_Console_v2.4.6.uf2)
+- RF gain is reduced by 12 dB relative to the current setting and restored on the next press; matches the SAUBerry9 RA CAT rounding modification.
+- Hardware-tested by OE9SAU, application v2.4.6 active. The previous application and firmware remain available.
+
 ## VFO encoder sensitivity update (23.12.2026)
 
 - [Radioberry Console Application v2.4.5 – adjustable VFO encoder sensitivity](Software/Application_v2.4.5/README.md)
