@@ -1,0 +1,12 @@
+23.12.2026 · Application v2.4.7 · OE9SAU
+CAT ZZAG; CAT-Fehler (?)
+PASS: VFO directions, one relative event per impulse, RIT unchanged
+PASS: KM18 all five AGC modes, wrap FAST -> OFF, invalid values, repeat
+PASS: AGC cycle/readback, RIT clear, RF gain reduce/restore, clamp, GUI change, manual override, RA quantization
+PASS: KM17 MUTE/restore, external AF, manual knob, legacy, CAT failure, unchanged KM10/RF/AGC
+cc  -O2 -Wall -Wextra -Werror -pthread rbc_comm.c button.c  -o rbc_comm
+rbc_comm Version 2.4.7 by OE9SAU (23.12.2026)
+PASS (OE9SAU): Raspberry Pi build and application regression tests.
+PASS (OE9SAU): Foreground hardware test confirmed.
+PASS (OE9SAU): rbc-comm.service active using v2.4.7 (94-v247.conf).
+Pico firmware v2.4.6 unchanged. CAT ZZAG error (?) is an intentional negative test.
