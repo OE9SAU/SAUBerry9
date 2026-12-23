@@ -2,8 +2,7 @@
 # v2 fork by OE9SAU 
 add the temp. sensor and current measurement from master preamp pcb to my own small vswr bridge pcb
 
-[vswr temp bridge by OE9SAU](vswr_extension_bridge.png)
-![CaseFront](/pics/front_draft.png)
+![vswr temp bridge by OE9SAU](/vswr_extension_bridge/vswr_extension_bridge.png)
 
 VSWR - Module
 ==============================================
