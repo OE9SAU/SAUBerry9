@@ -52114,7 +52114,7 @@
 		)
 	)
 	(gr_text "AF/MUTE"
-		(at 402.75 199.4916 0)
+		(at 402.717 222.758 0)
 		(layer "F.SilkS")
 		(uuid "01c5c8ae-947f-4084-8c98-e595d90a8269")
 		(effects
@@ -52308,8 +52308,8 @@
 			(justify left bottom)
 		)
 	)
-	(gr_text "AGC"
-		(at 406.2476 175.6664 0)
+	(gr_text "AGC/SPEED"
+		(at 401.32 199.644 0)
 		(layer "F.SilkS")
 		(uuid "5a20294a-62d2-428e-8e20-907353b44d14")
 		(effects
@@ -52347,8 +52347,8 @@
 			(justify left bottom)
 		)
 	)
-	(gr_text "RF GAIN"
-		(at 403.352 152.146 0)
+	(gr_text "RF/-12dB"
+		(at 402.2 175.768 0)
 		(layer "F.SilkS")
 		(uuid "6cdcf79c-6c04-4815-9187-6da1b6011db1")
 		(effects
@@ -52464,8 +52464,8 @@
 			(justify left bottom)
 		)
 	)
-	(gr_text "RIT"
-		(at 406.5016 128.524 0)
+	(gr_text "RIT/CLR"
+		(at 403.352 151.892 0)
 		(layer "F.SilkS")
 		(uuid "e80a92be-9ce5-4c9c-9367-403750af589d")
 		(effects
