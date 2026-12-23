@@ -17,7 +17,4 @@ Whats inside?
 ![CaseFront](/pics/front_draft.png)
 ![CaseFront](/pics/console.png)
 
-## Tested SAUBerry9 software (19.12.2026)
 
-- [piHPSDR stable v0.4 – ATU automation, PA measurement, patches, tests and installation](how-to-install/piHPSDR/SAUBerry9-v0.4/README.md)
-- [ATU-100 I²C firmware v0.3](atu-100/ATU100_I2C_v0.3)
