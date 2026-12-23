@@ -3,7 +3,7 @@
 Whats inside?
 - RadioBerry on a RPI4 with 7" touch
 - [Power Latcher by OE9SAU](https://github.com/OE9SAU/SAUBerry9/tree/main/pwr_latcher)
-- vswr temp bridge by OE9SAU (fork of the nice vswr master by pa3gsb) add the tempsensor to the board
+- [vswr temp bridge by OE9SAU](https://github.com/OE9SAU/SAUBerry9/tree/main/vswr_extension_bridge)
 - Radioberry_Console by VU2DLE
 - ATU-100 (in progress)
 - 50W or 100W PA (in progress)
