@@ -16,7 +16,7 @@ bom.dat
 bompost.dat
 
 
-https://www.sharelatex.com  make an account
+https://www.overleaf.com/  make an account
 
 
 upload bom.tex and the dat files -> compile -> nice bom pdf.

@@ -1,5 +1,5 @@
 <p align="center">
-<img src="https://github.com/VU2DLE/Radioberry_Console/blob/main/Photo/Heading.png" />
+<img src="Photo/Heading.png" />
 </p>
 
 Radioberry Controller is very simple standalone console for piHPSDR, which is designed only for RadioBerry SDR project. A simple way to control piHPSDR using hardware controls mounted in front panel. Both software and hardware initial version is ready to use, but still development is progressing, new features may get added and bugs being fixed. 
@@ -10,15 +10,15 @@ Rama VU3RDD and Deepu VU3TLD for suggestions and design reviews from the beginni
 
 ## AF encoder mute update (20.12.2026)
 
-- [Radioberry Console Application v2.4.4 – AF mute and previous-volume restore](Radioberry_Console/Software/Application_v2.4.4/README.md)
-- [Pico firmware AF_Mute_v0.1 – GPIO21 / KM17](Radioberry_Console/Software/Firmware/AF_Mute_v0.1/README.md)
-- [Ready-to-flash Pico firmware v2.4.4](Radioberry_Console/Software/Firmware/bin/RadioBerry_Console_v2.4.4.uf2)
+- [Radioberry Console Application v2.4.4 – AF mute and previous-volume restore](Software/Application_v2.4.4/README.md)
+- [Pico firmware AF_Mute_v0.1 – GPIO21 / KM17](Software/Firmware/AF_Mute_v0.1/README.md)
+- [Ready-to-flash Pico firmware v2.4.4](Software/Firmware/bin/RadioBerry_Console_v2.4.4.uf2)
 - Successfully hardware-tested by OE9SAU: -21 dB → -40 dB → -21 dB. Previous application and firmware retained.
   
 ## AF gain update (20.12.2026)
 
-- [Radioberry Console Application v2.4.3 – 1 dB AF gain steps](Radioberry_Console/Software/Application_v2.4.3/README.md)
-- [Required piHPSDR AF gain CAT patch for SAUBerry9 v0.4](how-to-install/piHPSDR/SAUBerry9-AF-Gain-v0.1/README.md)
+- [Radioberry Console Application v2.4.3 – 1 dB AF gain steps](Software/Application_v2.4.3/README.md)
+- [Required piHPSDR AF gain CAT patch for SAUBerry9 v0.4](../how-to-install/piHPSDR/SAUBerry9-AF-Gain-v0.1/README.md)
 
 ## Code Modifications by OE9SAU (10/2025) – v2.1
 * This version contains several enhancements and bug fixes for the piHPSDR Controller for Radioberry. The focus was on improving CAT command handling, gain control logic, and ensuring proper encoder behavior.
@@ -31,7 +31,8 @@ Rama VU3RDD and Deepu VU3TLD for suggestions and design reviews from the beginni
 cd /home/pi/
 mkdir rbc_main
 cd rbc_main
-git clone https://github.com/OE9SAU/SAUBerry9/tree/main/Radioberry_Console.git
+git clone --depth 1 --filter=blob:none --sparse https://github.com/OE9SAU/SAUBerry9.git
+git -C SAUBerry9 sparse-checkout set Radioberry_Console
 ```
 
 ## SAUBerry9 – AF Mute update (20.12.2026)
@@ -57,22 +58,22 @@ git clone https://github.com/OE9SAU/SAUBerry9/tree/main/Radioberry_Console.git
 Radioberry Controller (RBC) PCB and Raspberry Pi Pico (Pico) works from the Raspberry Pi's (RPI) USB power. Pico is the part of RBC, and connects to the RPI using a USB cable. RBC takes 5V from the USB, so no need of external DC power. RBC reads the user events like switch press and movement of rotary encoder via GPIO's of the Pico. These user inputs are processed by Pico and send to Raspberry Pi via USB interface.
 In RPI, application software rbc_comm, which receives the user response commands (like clicking switches or rotation of vfo encoder) via USB and send appropriate CAT commands to piHPSDR. USB serial adapter may appear as /dev/ttyACM0 in RPI, after pluging in Pico via USB cable.
 <p align="center">
-<img src="https://github.com/VU2DLE/Radioberry_Console/blob/main/Photo/How_it_works.png" width="75%" />
+<img src="Photo/How_it_works.png" width="75%" />
 </p>
 
 ## Hardware
 Hardware is very simple. Solder the 4 mechanical encoder and 16 push buttons switch on the top of the PCB, also place the 10K resistors.
 <p align="center">
-<img src="https://github.com/VU2DLE/Radioberry_Console/blob/main/Photo/PCB_Top.jpg" />
+<img src="Photo/PCB_Top.jpg" />
 </p>
 At the bottom, use appropriate PCB Receptacles Female Box Header Connector for placing the Raspberry Pi Pico. Luckily, I got cheap inexpensive connectors from local shop. Take 2 sets of, 18 way 1 row straight PCB female socket, through hole type. Carefully bend the leads 90degree and solder them.
 <p align="center">
-<img src="https://github.com/VU2DLE/Radioberry_Console/blob/main/Photo/PCB_Bottom.jpg" />
+<img src="Photo/PCB_Bottom.jpg" />
 </p>
 
 ### Completely assembled PCB with optical rotary encoder
 <p align="center">
-<img src="https://github.com/VU2DLE/Radioberry_Console/blob/main/Photo/PCB_V10.jpg" />
+<img src="Photo/PCB_V10.jpg" />
 </p>
 
 ## Software Installation

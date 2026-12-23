@@ -26,7 +26,7 @@ The folders present in this zip archive contains files for fabrication of the Ra
 !!!! If things are not clear please ask!
 	
 ## More info
-This version is the successor of the radioberry hat as described at www.pa3gsb.nl.
+This version is the successor of the radioberry hat as described at https://www.pa3gsb.nl/.
 All design files of the previous product can be found at github:  https://github.com/pa3gsb/RadioBerry
 
 The radioberry v2.0, design files and all other software can be found at https://github.com/pa3gsb/Radioberry-2.x

@@ -21,7 +21,7 @@ The folders present in this directory contains files for fabrication of the Radi
 	contains the BOM.
 
 ## More info
-This version is the successor of the radioberry hat as described at www.pa3gsb.nl.
+This version is the successor of the radioberry hat as described at https://www.pa3gsb.nl/.
 All design files of the previous product can be found at github:  https://github.com/pa3gsb/RadioBerry
 
 ## Contact

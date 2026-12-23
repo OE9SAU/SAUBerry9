@@ -76,7 +76,7 @@ sudo service cron restart
 Have fun using the ft8 decoder.
 
 Instead of writing to SD card i think it is better to write to virtual file system!
-Making such virtual file system look at: https://www.domoticz.com/wiki/Setting_up_a_RAM_drive_on_Raspberry_Pi
+Making such virtual file system look at: https://wiki.domoticz.com/Setting_up_a_RAM_drive_on_Raspberry_Pi
 Works great for me!
 
 
