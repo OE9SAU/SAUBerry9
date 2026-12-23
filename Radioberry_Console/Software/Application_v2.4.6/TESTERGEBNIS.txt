@@ -1,0 +1,11 @@
+23.12.2026 · Hosttests and SAUBerry9 hardware confirmation
+rbc_comm Version 2.4.6 by OE9SAU (23.12.2026)
+CAT ZZAG; CAT-Fehler (?)
+PASS: VFO directions, one relative event per impulse, RIT unchanged
+PASS: AGC cycle/readback, RIT clear, RF gain reduce/restore, clamp, GUI change, manual override, RA quantization
+PASS: KM17 MUTE/restore, external AF, manual knob, legacy, CAT failure, unchanged KM10/RF/AGC
+PASS: All 100 RA codes and 61 integer gain levels match patched SAUBerry9 lround conversion.
+PASS (OE9SAU): ARM64 build; RF reduction/restore with corrected RA conversion.
+PASS (OE9SAU): Other push functions and existing controls.
+PASS (OE9SAU): Service switched to v2.4.6.
+Note: intentional negative test CAT ZZAG; CAT-Fehler (?).
