@@ -1,7 +1,7 @@
 # Based on the Radioberry projekt from pa3gsb i currently build up my own project called "SAUBerry9"
 
 Whats inside?
-- RadioBerry on a RPI4 with 7" touch
+- [RadioBerry on a RPI4 with 7" touch](https://github.com/OE9SAU/SDR_PreAmp_Filter](https://github.com/pa3gsb/Radioberry-2.x)
 - [Power Latcher by OE9SAU](pwr_latcher/)
 - [vswr temp bridge by OE9SAU](vswr_extension_bridge/)
 - [Radioberry_Console by VU2DLE/modded by OE9SAU](Radioberry_Console/)
