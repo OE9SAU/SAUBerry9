@@ -8,6 +8,12 @@ My sincere thanks to Johan for the RadioBerry SDR project, John Melton for piHPS
 Rama VU3RDD and Deepu VU3TLD for suggestions and design reviews from the beginning of this project.
 
 
+## VFO encoder sensitivity update (23.12.2026)
+
+- [Radioberry Console Application v2.4.5 – adjustable VFO encoder sensitivity](Software/Application_v2.4.5/README.md)
+- Uses the existing piHPSDR **VFO Encoder Divisor** (Menu → Radio); relative tuning follows the active receiver.
+- Tested on SAUBerry9 by OE9SAU. The [Pico firmware v2.4.4](Software/Firmware/bin/RadioBerry_Console_v2.4.4.uf2) and previous applications remain unchanged.
+
 ## AF encoder mute update (20.12.2026)
 
 - [Radioberry Console Application v2.4.4 – AF mute and previous-volume restore](Software/Application_v2.4.4/README.md)

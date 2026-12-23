@@ -1,0 +1,11 @@
+23.12.2026, Hosttests (Linux)
+PASS: Kompilierung mit -O2 -Wall -Wextra -Werror -pthread
+PASS: Versionsausgabe 2.4.5
+PASS: VFO directions, one relative event per impulse, RIT unchanged
+PASS: KM17 MUTE/restore, external AF, manual knob, legacy, CAT failure, unchanged KM10/RF/AGC
+PASS: button.c, button.h und Makefile byte-identisch mit v2.4.4.
+Anmerkung: CAT ZZAG; CAT-Fehler (?) ist die beabsichtigte Fehlermeldung im Negativtest.
+23.12.2026, SAUBerry9 / OE9SAU
+PASS (Anwender-Rückmeldung): VFO-Empfindlichkeit über VFO Encoder Divisor einstellbar.
+PASS (Anwender-Rückmeldung): Umstellung des rbc-comm.service auf v2.4.5.
+Weitere Hardware-Regressionsprüfungen sind hier nicht separat dokumentiert.

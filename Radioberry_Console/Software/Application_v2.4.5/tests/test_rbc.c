@@ -1,0 +1,109 @@
+#define main rbc_application_main
+#include "../rbc_comm.c"
+#undef main
+#include <assert.h>
+
+static void expect(int fd, const char *want)
+{
+    char got[64];
+    size_t n = 0, len = strlen(want);
+    while(n < len) {
+        struct pollfd p = {fd, POLLIN, 0};
+        assert(poll(&p, 1, 1000) == 1);
+        ssize_t count = read(fd, got + n, len - n);
+        assert(count > 0);
+        n += (size_t)count;
+    }
+    got[n] = '\0';
+    assert(!strcmp(got, want));
+}
+static void no_more(int fd)
+{
+    struct pollfd p = {fd, POLLIN, 0};
+    assert(poll(&p, 1, 5) == 0);
+}
+static void press(int fd, const char *reply, const char *expected)
+{
+    assert(write(fd, reply, strlen(reply)) == (ssize_t)strlen(reply));
+    char key[] = "KM17";
+    dispatch(key);
+    expect(fd, expected);
+    no_more(fd);
+}
+
+int main(void)
+{
+    assert(valid("KM01") && valid("KM10") && valid("KM16") && valid("KM17"));
+    assert(!valid("KM00") && !valid("KM18") && !valid("KM99"));
+    int f[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, f) == 0);
+    sock = f[0];
+    assert(gains[0].min == -40 && gains[0].max == 0);
+    // Exactly one relative CAT encoder event per Pico event, same direction.
+    char vfo_down[] = "EALE", vfo_up[] = "EARI";
+    for (int i = 0; i < 4; ++i) {
+        dispatch(vfo_down);
+        expect(f[1], "ZZZD01;");
+        no_more(f[1]);
+    }
+    for (int i = 0; i < 4; ++i) {
+        dispatch(vfo_up);
+        expect(f[1], "ZZZU01;");
+        no_more(f[1]);
+    }
+    char rit_up[] = "EELE", rit_down[] = "EERI";
+    dispatch(rit_up); expect(f[1], "ZZRU;");
+    dispatch(rit_down); expect(f[1], "ZZRD;");
+    no_more(f[1]);
+    puts("PASS: VFO directions, one relative event per impulse, RIT unchanged");
+    char left[] = "EBLE", right[] = "EBRI";
+    dispatch(left); expect(f[1], "ZZAXU;");
+    dispatch(right); expect(f[1], "ZZAXD;");
+    // No unknown level is restored after manually reaching the minimum.
+    press(f[1], "ZZAX-40;", "ZZAX;");
+    // Read the actual radio setting, not a stale encoder value.
+    gains[0].value = -12;
+    press(f[1], "ZZAX-24;", "ZZAX;ZZAX-40;");
+    assert(af_restore == -24);
+    press(f[1], "ZZAX-40;", "ZZAX;ZZAX-24;");
+    assert(af_restore == UNKNOWN);
+    // Changed via GUI while muted: save the newly reported value.
+    press(f[1], "ZZAX-18;", "ZZAX;ZZAX-40;");
+    press(f[1], "ZZAX-30;", "ZZAX;ZZAX-40;");
+    press(f[1], "ZZAX-40;", "ZZAX;ZZAX-30;");
+    // Turn the knob to take over volume manually; no stale restore.
+    press(f[1], "ZZAX-20;", "ZZAX;ZZAX-40;");
+    dispatch(left); expect(f[1], "ZZAXU;");
+    assert(af_restore == UNKNOWN);
+    press(f[1], "ZZAX-39;", "ZZAX;ZZAX-40;");
+    press(f[1], "ZZAX-40;", "ZZAX;ZZAX-39;");
+    // Existing A>B key and other encoder paths are unchanged.
+    char ab[] = "KM10", agc[] = "ECLE", rf[] = "EDRI";
+    dispatch(ab); expect(f[1], "ZZVS0;");
+    mode = START_ONLY;
+    gains[1].value = 60; gains[2].value = 15;
+    dispatch(agc); expect(f[1], "ZZAR+061;");
+    dispatch(rf); expect(f[1], "RA14;");
+    // Legacy compatibility, including effect on cached volume.
+    use_legacy_af();
+    gains[0].value = 50;
+    dispatch(left); expect(f[1], "ZZAG051;");
+    dispatch(right); expect(f[1], "ZZAG050;");
+    press(f[1], "ZZAG060;", "ZZAG;ZZAG000;");
+    press(f[1], "ZZAG000;", "ZZAG;ZZAG060;");
+    dispatch(left); expect(f[1], "ZZAG061;");
+    close(f[0]); close(f[1]);
+    // Invalid CAT reply must never cause an unsolicited set command.
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, f) == 0);
+    sock = f[0];
+    char key[] = "KM17";
+    assert(write(f[1], "?;", 2) == 2);
+    dispatch(key);
+    expect(f[1], "ZZAG;");
+    char c;
+    assert(read(f[1], &c, 1) == 0);
+    close(f[1]);
+    assert(sock == -1);
+    puts("PASS: KM17 MUTE/restore, external AF, manual knob, legacy, CAT failure, unchanged KM10/RF/AGC");
+    return 0;
+}
