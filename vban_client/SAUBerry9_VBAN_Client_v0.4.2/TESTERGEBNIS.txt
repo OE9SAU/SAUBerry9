@@ -1,0 +1,50 @@
+SAUBerry9 VBAN Client v0.4.2 – Testergebnis
+Nur Icon, Programmversion und Build-Ressourcen angepasst.
+Audio-Gain, VBAN und WinMM bytegleich mit v0.4.1.
+ICO: 16/24/32/48/64/128/256 Pixel, PNG: 256 Pixel.
+29 Tests bestanden, 9 GUI-Tests übersprungen (PySide6 nicht verfügbar).
+Python-Syntax geprüft. Windows-EXE-Build und Icon-Anzeige unter Windows noch ausstehend.
+
+test_engine_rx_playback_tx_udp_independently_attenuated (test_audio_gain.EngineGainIntegration.test_engine_rx_playback_tx_udp_independently_attenuated) ... ok
+test_attenuation_and_stereo_length (test_audio_gain.GainTests.test_attenuation_and_stereo_length) ... ok
+test_live_gain_no_boost_and_no_channel_change (test_audio_gain.GainTests.test_live_gain_no_boost_and_no_channel_change) ... ok
+test_render_transform_applied_without_changing_buffer_geometry (test_audio_gain.GainTests.test_render_transform_applied_without_changing_buffer_geometry) ... ok
+test_unity_bit_exact_and_peaks (test_audio_gain.GainTests.test_unity_bit_exact_and_peaks) ... ok
+test_capture_rotation_and_cleanup (test_audio_mock.LifecycleTests.test_capture_rotation_and_cleanup) ... ok
+test_failed_open (test_audio_mock.LifecycleTests.test_failed_open) ... ok
+test_render_prime_rejects_impossible_fifo (test_audio_mock.LifecycleTests.test_render_prime_rejects_impossible_fifo) ... ok
+test_render_queue (test_audio_mock.LifecycleTests.test_render_queue) ... ok
+test_v02_render_prime_full_queue_and_reserve (test_audio_mock.LifecycleTests.test_v02_render_prime_full_queue_and_reserve) ... ok
+test_gui_callback_path_real_udp_and_cancel (test_cli.CliTests.test_gui_callback_path_real_udp_and_cancel) ... ok
+test_network_monitor_process (test_cli.CliTests.test_network_monitor_process) ... ok
+test_playback_queue_defaults (test_cli.CliTests.test_playback_queue_defaults) ... ok
+test_startup_discards_queued_packets_nonblocking (test_cli.CliTests.test_startup_discards_queued_packets_nonblocking) ... ok
+test_application_icon (test_gui.GuiTests.test_application_icon) ... skipped 'PySide6 not installed'
+test_close_stops_thread_before_close (test_gui.GuiTests.test_close_stops_thread_before_close) ... skipped 'PySide6 not installed'
+test_live_rx_tx_independent_settings (test_gui.GuiTests.test_live_rx_tx_independent_settings) ... skipped 'PySide6 not installed'
+test_refresh_and_ambiguous_device (test_gui.GuiTests.test_refresh_and_ambiguous_device) ... skipped 'PySide6 not installed'
+test_reject_same_cable_and_bad_ip (test_gui.GuiTests.test_reject_same_cable_and_bad_ip) ... skipped 'PySide6 not installed'
+test_rx_default_and_tx_explicit_start_stop (test_gui.GuiTests.test_rx_default_and_tx_explicit_start_stop) ... skipped 'PySide6 not installed'
+test_saved_settings_names_not_indices (test_gui.GuiTests.test_saved_settings_names_not_indices) ... skipped 'PySide6 not installed'
+test_tx_selected_by_default_but_not_started (test_gui.GuiTests.test_tx_selected_by_default_but_not_started) ... skipped 'PySide6 not installed'
+test_worker_failure_releases_controls (test_gui.GuiTests.test_worker_failure_releases_controls) ... skipped 'PySide6 not installed'
+test_build_scripts_include_icons (test_icon.IconTests.test_build_scripts_include_icons) ... ok
+test_png_and_multisize_icon (test_icon.IconTests.test_png_and_multisize_icon) ... ok
+test_local_udp_tx_rx_pcm_identity (test_vban.NetworkTests.test_local_udp_tx_rx_pcm_identity) ... ok
+test_mono (test_vban.ProtocolTests.test_mono) ... ok
+test_reference_header (test_vban.ProtocolTests.test_reference_header) ... ok
+test_tx_packetizer (test_vban.ProtocolTests.test_tx_packetizer) ... ok
+test_validate_lengths_and_formats (test_vban.ProtocolTests.test_validate_lengths_and_formats) ... ok
+test_windows_abi_layout (test_vban.ProtocolTests.test_windows_abi_layout) ... ok
+test_big_gap_resync (test_vban.ReceiverTests.test_big_gap_resync) ... ok
+test_fifo_bounded (test_vban.ReceiverTests.test_fifo_bounded) ... ok
+test_fifo_prebuffer_and_underrun (test_vban.ReceiverTests.test_fifo_prebuffer_and_underrun) ... ok
+test_gap_silence (test_vban.ReceiverTests.test_gap_silence) ... ok
+test_source_filter_and_timeout (test_vban.ReceiverTests.test_source_filter_and_timeout) ... ok
+test_timing_with_jitter (test_vban.ReceiverTests.test_timing_with_jitter) ... ok
+test_wrap_and_late (test_vban.ReceiverTests.test_wrap_and_late) ... ok
+
+----------------------------------------------------------------------
+Ran 38 tests in 4.083s
+
+OK (skipped=9)
