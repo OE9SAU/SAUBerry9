@@ -49,7 +49,7 @@ boolean genericMode = false;
 //#define debug
 
 // A0- und Schieberegister-Monitor: 1 = EIN, 0 = AUS
-#define TASTER_MONITOR 1
+#define TASTER_MONITOR 0
 
 #define lpf_board
 #define bpf_board
@@ -97,7 +97,7 @@ const uint8_t TASTER_ANZAHL = 4;
 const int TASTER_ADC_MITTE[TASTER_ANZAHL] = {0, 254, 512, 785};    //1kΩ als Pull-up, 0Ω, 330Ω, 1kΩ und 3,3kΩ
 
 const int TASTER_ADC_TOLERANZ = 30;
-const int TASTER_ADC_LOSGELASSEN = 1010;
+const int TASTER_ADC_LOSGELASSEN = 950;
 const unsigned long TASTER_ENTPRELLZEIT_MS = 30;
 
 const int8_t TASTER_LOSGELASSEN = -1;
