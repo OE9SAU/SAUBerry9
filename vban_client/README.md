@@ -76,7 +76,7 @@ Example setup:
 
 | Parameter | Value |
 |---|---|
-| SAUBerry9 IP address | `192.168.1.226` (example; use your own) |
+| SAUBerry9 IP address | xxx.xxx.xxx.xxx |
 | VBAN UDP port | `6980` |
 | RX stream | `SAUBerry_RX` |
 | TX stream | `SAUBerry_TX` |
