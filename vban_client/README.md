@@ -76,7 +76,7 @@ Example setup:
 
 | Parameter | Value |
 |---|---|
-| SAUBerry9 IP address | xxx.xxx.xxx.xxx |
+| SAUBerry9 IP address | `192.168.0.100` (example) |
 | VBAN UDP port | `6980` |
 | RX stream | `SAUBerry_RX` |
 | TX stream | `SAUBerry_TX` |
@@ -106,7 +106,7 @@ The local loudspeaker audio output can remain assigned to the USB sound card.
 | Audio Input | Line 1 (Virtual Audio Cable) |
 | Audio Output | Line 2 (Virtual Audio Cable) |
 | Rig control | piHPSDR-compatible CAT via TCP |
-| Network server | `192.168.1.226:19090` (example) |
+| Network server | `192.168.0.100` (example) |
 | PTT method | CAT |
 | Split operation | Fake It |
 
@@ -123,7 +123,7 @@ The Kenwood TS-2000 CAT profile has been successfully tested with SAUBerry9.
 | PTT configuration | CAT |
 | Radio | Kenwood TS-2000 |
 | CAT connection | TCP |
-| Host | `192.168.1.226` (example) |
+| Host | `192.168.0.100` (example) |
 | Port | `19090` |
 | Frequency control | CAT, Kenwood TS-2000 |
 | Mode | USB |
