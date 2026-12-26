@@ -1,0 +1,100 @@
+SAUBerry9 Interface v1.0.1 | OE9SAU | 25.12.2026
+Querformat; 75 Tests bestanden, 14 GUI-Tests mangels PySide6 übersprungen (89 insgesamt).
+Audio-, CAT-, WinKeyer-, VSPE-Kern und Icon bytegleich mit v1.0.
+Python-Syntaxprüfung OK. Windows-Darstellung und EXE-Build noch nicht geprüft.
+
+test_engine_rx_playback_tx_udp_independently_attenuated (test_audio_gain.EngineGainIntegration.test_engine_rx_playback_tx_udp_independently_attenuated) ... ok
+test_attenuation_and_stereo_length (test_audio_gain.GainTests.test_attenuation_and_stereo_length) ... ok
+test_live_gain_no_boost_and_no_channel_change (test_audio_gain.GainTests.test_live_gain_no_boost_and_no_channel_change) ... ok
+test_render_transform_applied_without_changing_buffer_geometry (test_audio_gain.GainTests.test_render_transform_applied_without_changing_buffer_geometry) ... ok
+test_unity_bit_exact_and_peaks (test_audio_gain.GainTests.test_unity_bit_exact_and_peaks) ... ok
+test_capture_rotation_and_cleanup (test_audio_mock.LifecycleTests.test_capture_rotation_and_cleanup) ... ok
+test_failed_open (test_audio_mock.LifecycleTests.test_failed_open) ... ok
+test_render_prime_rejects_impossible_fifo (test_audio_mock.LifecycleTests.test_render_prime_rejects_impossible_fifo) ... ok
+test_render_queue (test_audio_mock.LifecycleTests.test_render_queue) ... ok
+test_v02_render_prime_full_queue_and_reserve (test_audio_mock.LifecycleTests.test_v02_render_prime_full_queue_and_reserve) ... ok
+test_abort (test_bridge.TestBridge.test_abort) ... ok
+test_buffer_flow (test_bridge.TestBridge.test_buffer_flow) ... ok
+test_busy_guard (test_bridge.TestBridge.test_busy_guard) ... ok
+test_clear_idle_then_text (test_bridge.TestBridge.test_clear_idle_then_text) ... ok
+test_closed_and_tune (test_bridge.TestBridge.test_closed_and_tune) ... Tune/key-down not supported in v0.2.1
+ok
+test_cq (test_bridge.TestBridge.test_cq) ... ok
+test_early_rx (test_bridge.TestBridge.test_early_rx) ... ok
+test_handshake_split (test_bridge.TestBridge.test_handshake_split) ... ok
+test_host_close_abort (test_bridge.TestBridge.test_host_close_abort) ... ok
+test_if (test_bridge.TestBridge.test_if) ... ok
+test_long_buffer_and_word_boundaries (test_bridge.TestBridge.test_long_buffer_and_word_boundaries) ... ok
+test_mode_guard (test_bridge.TestBridge.test_mode_guard) ... ok
+test_never_tx (test_bridge.TestBridge.test_never_tx) ... ok
+test_no_rf_on_init (test_bridge.TestBridge.test_no_rf_on_init) ... ok
+test_speed_clamp_and_delimiters (test_bridge.TestBridge.test_speed_clamp_and_delimiters) ... ok
+test_split_guard (test_bridge.TestBridge.test_split_guard) ... ok
+test_socket (test_bridge.TestCAT.test_socket) ... ok
+test_abort_during_tail (test_bridge.TestHang.test_abort_during_tail) ... ok
+test_long_text_no_extra_interior_blanks (test_bridge.TestHang.test_long_text_no_extra_interior_blanks) ... ok
+test_mrp_speed_reply (test_bridge.TestHang.test_mrp_speed_reply) ... ok
+test_new_text_during_hang (test_bridge.TestHang.test_new_text_during_hang) ... ok
+test_no_tail_on_blank_or_idle (test_bridge.TestHang.test_no_tail_on_blank_or_idle) ... ok
+test_rx_before_tail_no_restart (test_bridge.TestHang.test_rx_before_tail_no_restart) ... ok
+test_tail_math (test_bridge.TestHang.test_tail_math) ... ok
+test_tail_not_retriggered (test_bridge.TestHang.test_tail_not_retriggered) ... ok
+test_tail_only_after_real_text (test_bridge.TestHang.test_tail_only_after_real_text) ... ok
+test_echo_disabled (test_bridge.TestHostEcho.test_echo_disabled) ... ok
+test_echo_order_streamed_characters (test_bridge.TestHostEcho.test_echo_order_streamed_characters) ... ok
+test_exact_echo_with_spaces (test_bridge.TestHostEcho.test_exact_echo_with_spaces) ... ok
+test_only_host_characters_not_lead_tail (test_bridge.TestHostEcho.test_only_host_characters_not_lead_tail) ... ok
+test_spaces_only_echo_without_rf (test_bridge.TestHostEcho.test_spaces_only_echo_without_rf) ... ok
+test_gui_callback_path_real_udp_and_cancel (test_cli.CliTests.test_gui_callback_path_real_udp_and_cancel) ... ok
+test_network_monitor_process (test_cli.CliTests.test_network_monitor_process) ... ok
+test_playback_queue_defaults (test_cli.CliTests.test_playback_queue_defaults) ... ok
+test_startup_discards_queued_packets_nonblocking (test_cli.CliTests.test_startup_discards_queued_packets_nonblocking) ... ok
+test_application_icon (test_gui.GuiTests.test_application_icon) ... skipped 'PySide6 not installed'
+test_close_releases_both_workers (test_gui.GuiTests.test_close_releases_both_workers) ... skipped 'PySide6 not installed'
+test_close_stops_thread_before_close (test_gui.GuiTests.test_close_stops_thread_before_close) ... skipped 'PySide6 not installed'
+test_keyer_interlock (test_gui.GuiTests.test_keyer_interlock) ... skipped 'PySide6 not installed'
+test_keyer_settings_saved_but_not_armed (test_gui.GuiTests.test_keyer_settings_saved_but_not_armed) ... skipped 'PySide6 not installed'
+test_landscape_layout (test_gui.GuiTests.test_landscape_layout) ... skipped 'PySide6 not installed'
+test_live_rx_tx_independent_settings (test_gui.GuiTests.test_live_rx_tx_independent_settings) ... skipped 'PySide6 not installed'
+test_refresh_and_ambiguous_device (test_gui.GuiTests.test_refresh_and_ambiguous_device) ... skipped 'PySide6 not installed'
+test_reject_same_cable_and_bad_ip (test_gui.GuiTests.test_reject_same_cable_and_bad_ip) ... skipped 'PySide6 not installed'
+test_rx_default_and_tx_explicit_start_stop (test_gui.GuiTests.test_rx_default_and_tx_explicit_start_stop) ... skipped 'PySide6 not installed'
+test_saved_settings_names_not_indices (test_gui.GuiTests.test_saved_settings_names_not_indices) ... skipped 'PySide6 not installed'
+test_shared_ip_locked_by_audio (test_gui.GuiTests.test_shared_ip_locked_by_audio) ... skipped 'PySide6 not installed'
+test_tx_selected_by_default_but_not_started (test_gui.GuiTests.test_tx_selected_by_default_but_not_started) ... skipped 'PySide6 not installed'
+test_worker_failure_releases_controls (test_gui.GuiTests.test_worker_failure_releases_controls) ... skipped 'PySide6 not installed'
+test_build_scripts_include_icons (test_icon.IconTests.test_build_scripts_include_icons) ... ok
+test_png_and_multisize_icon (test_icon.IconTests.test_png_and_multisize_icon) ... ok
+test_busy_serial_does_not_open_network (test_keyer_session.KeyerSessionTests.test_busy_serial_does_not_open_network) ... ok
+test_cancel_during_port_creation (test_keyer_session.KeyerSessionTests.test_cancel_during_port_creation) ... ok
+test_disconnect_releases_own_transmission (test_keyer_session.KeyerSessionTests.test_disconnect_releases_own_transmission) ... ok
+test_live_start_is_read_only (test_keyer_session.KeyerSessionTests.test_live_start_is_read_only) ... ok
+test_simulation_handshake_no_network (test_keyer_session.KeyerSessionTests.test_simulation_handshake_no_network) ... ok
+test_local_udp_tx_rx_pcm_identity (test_vban.NetworkTests.test_local_udp_tx_rx_pcm_identity) ... ok
+test_mono (test_vban.ProtocolTests.test_mono) ... ok
+test_reference_header (test_vban.ProtocolTests.test_reference_header) ... ok
+test_tx_packetizer (test_vban.ProtocolTests.test_tx_packetizer) ... ok
+test_validate_lengths_and_formats (test_vban.ProtocolTests.test_validate_lengths_and_formats) ... ok
+test_windows_abi_layout (test_vban.ProtocolTests.test_windows_abi_layout) ... ok
+test_big_gap_resync (test_vban.ReceiverTests.test_big_gap_resync) ... ok
+test_fifo_bounded (test_vban.ReceiverTests.test_fifo_bounded) ... ok
+test_fifo_prebuffer_and_underrun (test_vban.ReceiverTests.test_fifo_prebuffer_and_underrun) ... ok
+test_gap_silence (test_vban.ReceiverTests.test_gap_silence) ... ok
+test_source_filter_and_timeout (test_vban.ReceiverTests.test_source_filter_and_timeout) ... ok
+test_timing_with_jitter (test_vban.ReceiverTests.test_timing_with_jitter) ... ok
+test_wrap_and_late (test_vban.ReceiverTests.test_wrap_and_late) ... ok
+test_cancellation (test_vspe.VspeTests.test_cancellation) ... ok
+test_collision_never_launches (test_vspe.VspeTests.test_collision_never_launches) ... ok
+test_creation_exact_pair_no_global_changes (test_vspe.VspeTests.test_creation_exact_pair_no_global_changes) ... ok
+test_error_and_timeout (test_vspe.VspeTests.test_error_and_timeout) ... ok
+test_exe_location (test_vspe.VspeTests.test_exe_location) ... ok
+test_pair_validation (test_vspe.VspeTests.test_pair_validation) ... ok
+test_partial_never_launches (test_vspe.VspeTests.test_partial_never_launches) ... ok
+test_race_existing_pair_reused (test_vspe.VspeTests.test_race_existing_pair_reused) ... ok
+test_retry_not_automatic (test_vspe.VspeTests.test_retry_not_automatic) ... ok
+test_reuse_never_launches (test_vspe.VspeTests.test_reuse_never_launches) ... ok
+
+----------------------------------------------------------------------
+Ran 89 tests in 4.072s
+
+OK (skipped=14)

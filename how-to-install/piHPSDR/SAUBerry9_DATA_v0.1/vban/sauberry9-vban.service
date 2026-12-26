@@ -1,0 +1,16 @@
+[Unit]
+Description=SAUBerry9 VBAN DATA audio (RX and TX)
+Wants=pipewire.service pipewire-pulse.service
+After=pipewire.service pipewire-pulse.service wireplumber.service
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/sauberry9/vban.env
+ExecStart=/usr/bin/python3 %h/.local/lib/sauberry9/vban_service.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

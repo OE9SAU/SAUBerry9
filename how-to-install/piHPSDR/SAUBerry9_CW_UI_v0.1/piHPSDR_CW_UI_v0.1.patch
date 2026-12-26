@@ -1,0 +1,377 @@
+diff --git a/Makefile b/Makefile
+index 30df288..6ed3749 100644
+--- a/Makefile
++++ b/Makefile
+@@ -469,6 +469,7 @@ src/property.c \
+ src/protocols.c \
+ src/ps_menu.c \
+ src/radio.c \
++src/sauberry_cw_view.c \
+ src/radio_menu.c \
+ src/receiver.c \
+ src/rigctl.c \
+@@ -557,6 +558,8 @@ src/property.h \
+ src/protocols.h \
+ src/ps_menu.h \
+ src/radio.h \
++src/sauberry_cw_view.h \
++src/sauberry_cw_text.h \
+ src/radio_menu.h \
+ src/receiver.h \
+ src/rigctl.h \
+@@ -639,6 +642,7 @@ src/property.o \
+ src/protocols.o \
+ src/ps_menu.o \
+ src/radio.o \
++src/sauberry_cw_view.o \
+ src/radio_menu.o \
+ src/receiver.o \
+ src/rigctl.o \
+@@ -1044,6 +1048,9 @@ src/ps_menu.o: src/message.h src/mystring.h
+ src/pulseaudio.o: src/radio.h src/adc.h src/dac.h src/discovered.h
+ src/pulseaudio.o: src/receiver.h src/transmitter.h src/audio.h src/mode.h
+ src/pulseaudio.o: src/vfo.h src/message.h
++# SAUBerry9 CW display
++src/radio.o: src/sauberry_cw_view.h
++src/sauberry_cw_view.o: src/sauberry_cw_view.h src/sauberry_cw_text.h
+ src/radio.o: src/appearance.h src/adc.h src/dac.h src/audio.h src/receiver.h
+ src/radio.o: src/discovered.h src/filter.h src/mode.h src/main.h src/radio.h
+ src/radio.o: src/transmitter.h src/agc.h src/band.h src/bandstack.h
+diff --git a/src/radio.c b/src/radio.c
+index 7728891..7998ae0 100644
+--- a/src/radio.c
++++ b/src/radio.c
+@@ -85,6 +85,7 @@
+   #include "saturnserver.h"
+ #endif
+ #include "mystring.h"
++#include "sauberry_cw_view.h"
+ 
+ #define min(x,y) (x<y?x:y)
+ #define max(x,y) (x<y?y:x)
+@@ -112,6 +113,9 @@ static GtkWidget *meter;
+ static GtkWidget *zoompan;
+ static GtkWidget *sliders;
+ static GtkWidget *toolbar;
++static GtkWidget *cw_line;
++static guint cw_line_timer;
++static gboolean cw_line_visible;
+ 
+ // RX and TX calibration
+ long long frequency_calibration = 0LL;
+@@ -327,7 +331,26 @@ int rx_height;
+ 
+ static void radio_restore_state();
+ 
++static gboolean cw_line_tick(gpointer unused) {
++  (void)unused;
++  gboolean selected = !radio_is_remote && active_receiver == receiver[0] &&
++                      (vfo[VFO_A].mode == modeCWL || vfo[VFO_A].mode == modeCWU);
++  gboolean tx = radio_is_transmitting();
++  /* Never resize the receiver/transmitter panels during non-duplex TX. */
++  if (!tx && selected != cw_line_visible) {
++    cw_line_visible = selected;
++    radio_reconfigure();
++  }
++  sb9_cw_view_poll(selected, tx);
++  return G_SOURCE_CONTINUE;
++}
++
+ void radio_stop() {
++  if (cw_line_timer) {
++    g_source_remove(cw_line_timer);
++    cw_line_timer = 0;
++  }
++  if (cw_line) sb9_cw_view_stop();
+   atu_stop();
+   if (can_transmit) {
+     t_print("radio_stop: TX: stop display update\n");
+@@ -579,6 +602,10 @@ void radio_reconfigure() {
+     rx_height -= TOOLBAR_HEIGHT;
+   }
+ 
++  const gboolean show_cw_line = cw_line && cw_line_visible &&
++                               rx_height >= SB9_CW_HEIGHT + 48 * receivers;
++  if (show_cw_line) rx_height -= SB9_CW_HEIGHT;
++
+   y = VFO_HEIGHT;
+ 
+   // if there is only one receiver, both cases here do the same.
+@@ -618,6 +645,17 @@ void radio_reconfigure() {
+     }
+   }
+ 
++  if (cw_line) {
++    if (show_cw_line) {
++      gtk_widget_set_size_request(cw_line, my_width, SB9_CW_HEIGHT);
++      gtk_fixed_move(GTK_FIXED(fixed), cw_line, 0, y);
++      gtk_widget_show(cw_line);
++      y += SB9_CW_HEIGHT;
++    } else {
++      gtk_widget_hide(cw_line);
++    }
++  }
++
+   if (display_zoompan) {
+     if (zoompan == NULL) {
+       zoompan = zoompan_init(my_width, ZOOMPAN_HEIGHT);
+@@ -1457,6 +1495,12 @@ void radio_start_radio() {
+   radio_create_visual();
+   radio_reconfigure_screen();
+ 
++  if (g_strcmp0(g_getenv("SAUBERRY9_CW"), "1") == 0) {
++    cw_line = sb9_cw_view_new();
++    gtk_fixed_put(GTK_FIXED(fixed), cw_line, 0, 0);
++    cw_line_timer = g_timeout_add(100, cw_line_tick, NULL);
++  }
++
+   if (rigctl_tcp_enable) {
+     launch_tcp_rigctl();
+   }
+diff --git a/src/sauberry_cw_text.h b/src/sauberry_cw_text.h
+new file mode 100644
+index 0000000..4cc5cdd
+--- /dev/null
++++ b/src/sauberry_cw_text.h
+@@ -0,0 +1,29 @@
++/* Bounded ASCII CW display history, GPL-3.0-or-later. */
++#ifndef SAUBERRY_CW_TEXT_H
++#define SAUBERRY_CW_TEXT_H
++#include <stddef.h>
++#include <string.h>
++#define SB9_CW_TEXT_CAP 1024
++typedef struct {
++    char text[SB9_CW_TEXT_CAP+1];
++    size_t len;
++} sb9_cw_text;
++static inline int sb9_cw_append(sb9_cw_text *t, const char *s, size_t n) {
++    int changed=0;
++    for (size_t i=0; i<n; i++) {
++        unsigned char c=(unsigned char)s[i];
++        if (c=='\r' || c=='\n' || c=='\t') c=' ';
++        if (c<32 || c>126) continue;
++        if (c==' ' && (!t->len || t->text[t->len-1]==' ')) continue;
++        if (t->len==SB9_CW_TEXT_CAP) {
++            /* Discard old text in chunks; always retain newest characters. */
++            memmove(t->text,t->text+256,t->len-256);
++            t->len-=256;
++        }
++        t->text[t->len++]=(char)c;
++        t->text[t->len]=0;
++        changed=1;
++    }
++    return changed;
++}
++#endif
+diff --git a/src/sauberry_cw_view.c b/src/sauberry_cw_view.c
+new file mode 100644
+index 0000000..75b4dec
+--- /dev/null
++++ b/src/sauberry_cw_view.c
+@@ -0,0 +1,191 @@
++/* SAUBerry9 CW display, OE9SAU. GPL-3.0-or-later.
++ * RX-only; frozen v0.7 executable, independent of the GTK/DSP threads.
++ * All widget and subprocess ownership lives in the GTK main context.
++ */
++#include "sauberry_cw_view.h"
++#include "sauberry_cw_text.h"
++#include <gio/gio.h>
++#include <pango/pangocairo.h>
++#include <unistd.h>
++#include <fcntl.h>
++#include <errno.h>
++#ifdef __linux__
++#include <sys/prctl.h>
++#include <signal.h>
++#endif
++
++static GtkWidget *view;
++static GSubprocess *capture, *decoder;
++static sb9_cw_text history;
++static gint64 retry_at;
++static gboolean session, unavailable;
++
++static gboolean draw_line(GtkWidget *widget, cairo_t *cr, gpointer unused) {
++    (void)unused;
++    int w=gtk_widget_get_allocated_width(widget);
++    int h=gtk_widget_get_allocated_height(widget);
++    const char *text=unavailable ? "CW: Audio / Decoder unavailable" :
++                       history.len ? history.text : "CW";
++    cairo_set_source_rgb(cr, .19, .19, .19);
++    cairo_paint(cr);
++    cairo_rectangle(cr, 5, 0, MAX(0,w-10), h);
++    cairo_clip(cr);
++    PangoLayout *layout=gtk_widget_create_pango_layout(widget,text);
++    PangoFontDescription *font=pango_font_description_from_string("Monospace");
++    pango_font_description_set_absolute_size(font,20*PANGO_SCALE);
++    pango_layout_set_font_description(layout,font);
++    pango_layout_set_single_paragraph_mode(layout,TRUE);
++    int tw,th;
++    pango_layout_get_pixel_size(layout,&tw,&th);
++    /* Unconstrained text never affects widget allocation. Show its tail. */
++    cairo_move_to(cr, MIN(5,w-5-tw), MAX(0,(h-th)/2));
++    cairo_set_source_rgb(cr,.96,.96,.96);
++    pango_cairo_show_layout(cr,layout);
++    pango_font_description_free(font);
++    g_object_unref(layout);
++    return TRUE;
++}
++
++GtkWidget *sb9_cw_view_new(void) {
++    view=gtk_drawing_area_new();
++    gtk_widget_set_size_request(view,1,SB9_CW_HEIGHT);
++    gtk_widget_set_no_show_all(view,TRUE);
++    g_signal_connect(view,"draw",G_CALLBACK(draw_line),NULL);
++    return view;
++}
++
++static void stop_children(void) {
++    /* Force only our owned subprocesses down; no pkill of other tests. */
++    if (capture) g_subprocess_force_exit(capture);
++    if (decoder) g_subprocess_force_exit(decoder);
++    g_clear_object(&capture);
++    g_clear_object(&decoder);
++}
++
++void sb9_cw_view_stop(void) {
++    stop_children();
++    session=FALSE;
++    unavailable=FALSE;
++    retry_at=0;
++    history=(sb9_cw_text){0};
++}
++
++#ifdef __linux__
++/* Called in a forked child: only Linux syscall and async-signal-safe calls.
++ * If piHPSDR is killed rather than closed, neither child is left running.
++ */
++static void child_setup(gpointer parent) {
++    if (prctl(PR_SET_PDEATHSIG,SIGKILL,0,0,0)<0 ||
++        getppid()!=(pid_t)GPOINTER_TO_INT(parent)) _exit(125);
++}
++#endif
++
++static GSubprocessLauncher *new_launcher(GSubprocessFlags flags) {
++    GSubprocessLauncher *l=g_subprocess_launcher_new(flags);
++#ifdef __linux__
++    g_subprocess_launcher_set_child_setup(l,child_setup,
++                                          GINT_TO_POINTER((gint)getpid()),NULL);
++#endif
++    return l;
++}
++
++static void failed(const char *description) {
++    if (!unavailable) g_warning("SAUBerry9 CW: %s",description);
++    stop_children();
++    unavailable=TRUE;
++    retry_at=g_get_monotonic_time()+3*G_USEC_PER_SEC;
++    gtk_widget_queue_draw(view);
++}
++
++static void start_children(void) {
++    int p[2];
++    GError *error=NULL;
++    const char *source="--device=sauberry_data_rx.monitor";
++    const char *binary=g_getenv("SAUBERRY9_CW_DECODER");
++    if (!binary || !g_path_is_absolute(binary) || !g_file_test(binary,G_FILE_TEST_IS_EXECUTABLE)) {
++        failed("SAUBERRY9_CW_DECODER missing or not executable");
++        return;
++    }
++    if (pipe(p)<0) { failed(g_strerror(errno)); return; }
++    if (fcntl(p[0],F_SETFD,FD_CLOEXEC)<0 || fcntl(p[1],F_SETFD,FD_CLOEXEC)<0) {
++        close(p[0]); close(p[1]); failed("cannot configure pipe"); return;
++    }
++
++    /* No shell/pipeline child hierarchy. GIO owns and reaps both processes.
++     * Each launcher owns its assigned fd and closes it when unreferenced.
++     */
++    GSubprocessLauncher *l=new_launcher(G_SUBPROCESS_FLAGS_NONE);
++    g_subprocess_launcher_take_stdout_fd(l,p[1]);
++    capture=g_subprocess_launcher_spawn(l,&error,"parec","--raw",source,
++                 "--rate=48000","--channels=1","--format=s16le",NULL);
++    g_object_unref(l);
++    if (!capture) {
++        close(p[0]);
++        failed(error ? error->message : "parec failed");
++        g_clear_error(&error);
++        return;
++    }
++    l=new_launcher(G_SUBPROCESS_FLAGS_STDOUT_PIPE);
++    g_subprocess_launcher_take_stdin_fd(l,p[0]);
++    decoder=g_subprocess_launcher_spawn(l,&error,binary,"--wide","--pitch","auto",
++                                     "--bandwidth","100",NULL);
++    g_object_unref(l);
++    if (!decoder) {
++        failed(error ? error->message : "decoder failed");
++        g_clear_error(&error);
++        return;
++    }
++    GInputStream *out=g_subprocess_get_stdout_pipe(decoder);
++    if (!G_IS_POLLABLE_INPUT_STREAM(out) ||
++        !g_pollable_input_stream_can_poll(G_POLLABLE_INPUT_STREAM(out))) {
++        failed("decoder output is not pollable");
++        return;
++    }
++    unavailable=FALSE;
++    retry_at=0;
++    gtk_widget_queue_draw(view);
++    g_message("SAUBerry9 CW: v0.7, DATA RX, wide 400-900 Hz");
++}
++
++void sb9_cw_view_poll(gboolean selected, gboolean transmitting) {
++    if (!view) return;
++    if (!selected) {
++        if (session) {
++            sb9_cw_view_stop();
++            gtk_widget_queue_draw(view);
++        }
++        return;
++    }
++    if (!session) {
++        session=TRUE;
++        history=(sb9_cw_text){0};
++        gtk_widget_queue_draw(view);
++    }
++    /* Retain capture through normal CW TX/RX transitions; DATA RX is muted
++     * during TX by the existing audio path. Never append text during TX.
++     */
++    if (!decoder && !transmitting && g_get_monotonic_time()>=retry_at)
++        start_children();
++    if (!decoder) return;
++
++    GPollableInputStream *out=G_POLLABLE_INPUT_STREAM(g_subprocess_get_stdout_pipe(decoder));
++    gboolean dirty=FALSE;
++    /* Bounded, nonblocking work per 100ms GUI tick. */
++    for (int i=0;i<8;i++) {
++        char bytes[256];
++        GError *error=NULL;
++        gssize n=g_pollable_input_stream_read_nonblocking(out,bytes,sizeof(bytes),NULL,&error);
++        if (n>0) {
++            if (!transmitting) dirty|=sb9_cw_append(&history,bytes,(size_t)n);
++        } else if (n==0) {
++            failed("decoder stream ended; retrying");
++            break;
++        } else {
++            if (!g_error_matches(error,G_IO_ERROR,G_IO_ERROR_WOULD_BLOCK))
++                failed(error ? error->message : "decoder read failed");
++            g_clear_error(&error);
++            break;
++        }
++    }
++    if (dirty) gtk_widget_queue_draw(view);
++}
+diff --git a/src/sauberry_cw_view.h b/src/sauberry_cw_view.h
+new file mode 100644
+index 0000000..8d230a5
+--- /dev/null
++++ b/src/sauberry_cw_view.h
+@@ -0,0 +1,9 @@
++/* SAUBerry9 CW display, OE9SAU. GPL-3.0-or-later. */
++#ifndef SAUBERRY_CW_VIEW_H
++#define SAUBERRY_CW_VIEW_H
++#include <gtk/gtk.h>
++#define SB9_CW_HEIGHT 32
++GtkWidget *sb9_cw_view_new(void);
++void sb9_cw_view_poll(gboolean selected, gboolean transmitting);
++void sb9_cw_view_stop(void);
++#endif

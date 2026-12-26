@@ -1,4 +1,12 @@
 # Modifications by OE9SAU (11/26)
+
+## Current SAUBerry9 firmware – v3.2 (December 2026)
+
+- [filters-interface_v3.2.ino](firmware/filters-interface_v3.2/filters-interface_v3.2.ino), I²C address 0x22.
+- Front-panel resistor-ladder button detection and 74HC595 switch control, in addition to the LPF/BPF and TX/PA control.
+- `TASTER_MONITOR 0` is the tested standalone setting; button recognition improved without USB. Version number remains 3.2.
+- See the [complete SAUBerry9 software configuration](../how-to-install/piHPSDR/current/README.md).
+
 Running only with filters-interface_v2.ino or higher
 
 This version contains mods to 

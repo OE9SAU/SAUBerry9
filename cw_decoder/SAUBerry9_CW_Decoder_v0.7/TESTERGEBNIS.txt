@@ -1,0 +1,106 @@
+SAUBerry9 CW Decoder v0.7 – Testergebnisse
+Alle Tests auf Entwicklungsrechner, Live-RPi noch ungetestet.
+
+SAUBERRY9_TEST_ENGINE=--classic python3 tests/test_decoder.py
+PASS clean 8 WPM: 'CQ CQ DE OE9SAU K' (0.039s)
+PASS clean 12 WPM: 'CQ CQ DE OE9SAU K' (0.039s)
+PASS clean 20 WPM: 'CQ CQ DE OE9SAU K' (0.022s)
+PASS clean 30 WPM: 'CQ CQ DE OE9SAU K' (0.015s)
+PASS clean 40 WPM: 'CQ CQ DE OE9SAU K' (0.014s)
+PASS clean 50 WPM: 'CQ CQ DE OE9SAU K' (0.012s)
+PASS offset +35 Hz: 'CQ CQ DE OE9SAU K' (0.016s)
+PASS offset -45 Hz: 'CQ CQ DE OE9SAU K' (0.020s)
+PASS wide acquisition 420 Hz: 'CQ CQ DE OE9SAU K' (0.025s)
+PASS wide acquisition 773 Hz: 'CQ CQ DE OE9SAU K' (0.034s)
+PASS wide acquisition 885 Hz: 'CQ CQ DE OE9SAU K' (0.024s)
+PASS wide acquisition fast CW 773 Hz: 'CQ CQ DE OE9SAU K' (0.016s)
+PASS weak 773 Hz with noise: 'CQ CQ DE OE9SAU K' (0.024s)
+PASS manual 773 Hz: 'CQ CQ DE OE9SAU K' (0.008s)
+PASS slow hand-key extended intra-element gaps: 'CQ CQ DE OE9SAU K' (0.039s)
+PASS automatic gate fixed-pitch noise only: '' (0.005s)
+PASS weak CW + AWGN: 'CQ CQ DE OE9SAU K' (0.022s)
+PASS QSB, AWGN, timing variation: 'CQ CQ DE OE9SAU K' (0.026s)
+PASS band-limited noise: 'CQ CQ DE OE9SAU K' (0.023s)
+PASS adjacent steady tone: 'CQ CQ DE OE9SAU K' (0.023s)
+PASS band-limited noise only: '' (0.009s)
+PASS 22050 Hz capture: 'CQ CQ DE OE9SAU K' (0.016s)
+PASS fixed 20 WPM: 'CQ CQ DE OE9SAU K' (0.018s)
+PASS fixed pitch: 'CQ CQ DE OE9SAU K' (0.007s)
+PASS compressed character/word spacing: 'CQ CQ DE OE9SAU K' (0.023s)
+PASS very tight 1.5 dit letters: 'CQ CQ DE OE9SAU K' (0.023s)
+PASS irregular tight Christmas greeting: 'MERRY XMAS ES HNY 73 DE OE9SAU' (0.035s)
+PASS tight repeated callsign: 'CQ CQ DE LZ2PP LZ2PP K' (0.029s)
+PASS fast tight spacing: 'CQ CQ DE OE9SAU K' (0.020s)
+PASS irregular hand-key timing: 'MERRY XMAS ES HNY 73 DE OE9SAU' (0.034s)
+PASS short message: '73' (0.014s)
+PASS silence: '' (0.003s)
+PASS noise only: '' (0.011s)
+PASS two stations / AFC: 'CQ DE OE9SAU CFM TNX QTH' (tone 609.0 Hz)
+PASS wide retune 773 -> 571 Hz: 'CQ CQ SP6JOE CQ DE OE9SAU K' (tone 571.0 Hz)
+PASS real E/T after noise pause: 'CQ CQ E T E T'
+PASS safe abbreviation spacing: 'BK DE DL7QU 73 ES GL CFM TNX OE9SAU HB9CDH/P CQ QTH UNKNOWN'
+PASS 12 ms dropouts/false marks: 'CQ CQ DE OE9SAU K'
+PASS 16 ms dropouts/false marks: 'CQ CQ DE OE9SAU K'
+39/39 cases passed
+python3 tests/test_beam.py
+PASS 12 WPM 'CQ CQ DE OE9SAU OE9SAU PSE K CQ CQ DE OE9SAU 73' (0.124s)
+PASS 18 WPM 'CQ CQ DE OE9SAU OE9SAU PSE K CQ CQ DE OE9SAU 73' (0.082s)
+PASS 24 WPM 'CQ CQ DE OE9SAU OE9SAU PSE K CQ CQ DE OE9SAU 73' (0.066s)
+PASS 30 WPM 'CQ CQ DE OE9SAU OE9SAU PSE K CQ CQ DE OE9SAU 73' (0.052s)
+PASS 35 WPM 'CQ CQ DE OE9SAU OE9SAU PSE K CQ CQ DE OE9SAU 73' (0.053s)
+PASS 45 WPM 'CQ CQ DE OE9SAU OE9SAU PSE K CQ CQ DE OE9SAU 73' (0.040s)
+PASS CW offset 712 Hz 'CQ CQ DE OE9SAU OE9SAU PSE K CQ CQ DE OE9SAU 73' (0.075s)
+PASS silence '' (0.008s)
+PASS broadband noise '' (0.012s)
+PASS Text 8 WPM / 600 Hz 'CQ CQ DE OE9SAU K' (0.076s)
+PASS Text 50 WPM / 600 Hz 'CQ CQ DE OE9SAU K' (0.017s)
+PASS Text 22 WPM / 624 Hz 'GM KLAUS TNX FER QSO MERRY XMAS 73 DE OE9SAU' (0.053s)
+PASS Text 24 WPM / 712 Hz 'CQ DE HB9CDH/P DF2IC G6PZ PSE K' (0.042s)
+13/13 hybrid checks passed
+python3 tests/test_focus.py
+PASS 8 WPM, 600 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.103s)
+PASS 8 WPM, 624 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.094s)
+PASS 12 WPM, 600 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.067s)
+PASS 12 WPM, 624 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.064s)
+PASS 20 WPM, 600 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.046s)
+PASS 20 WPM, 624 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.044s)
+PASS 30 WPM, 600 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.030s)
+PASS 30 WPM, 624 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.040s)
+PASS 40 WPM, 600 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.024s)
+PASS 40 WPM, 624 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.022s)
+PASS 50 WPM, 600 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.022s)
+PASS 50 WPM, 624 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.023s)
+PASS edge 540 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.040s)
+PASS edge 660 Hz 'CQ CQ DE DL4YHF DL4YHF PSE K' (0.037s)
+PASS off target 475 Hz '' (0.022s)
+PASS off target 500 Hz '' (0.019s)
+PASS off target 700 Hz '' (0.018s)
+PASS off target 712 Hz '' (0.018s)
+PASS off target 850 Hz '' (0.020s)
+PASS off target 950 Hz '' (0.019s)
+PASS retune with 0.4 s gap 'CQ CQ DE OE9SAU K CQ CQ DE DL4YHF K' (0.041s)
+PASS retune with 1.8 s gap 'CQ CQ DE OE9SAU K CQ CQ DE DL4YHF K' (0.043s)
+PASS retune with 2.2 s gap 'CQ CQ DE OE9SAU K CQ CQ DE DL4YHF K' (0.046s)
+PASS unkeyed tuning sweep 0.5s '' (0.003s)
+PASS unkeyed tuning sweep 1.2s '' (0.003s)
+PASS unkeyed tuning sweep 3.0s '' (0.010s)
+PASS target identification with strong adjacent station 'CQ K Q DE DL4YHF DL4YHF PSE K'
+27/27 focused checks passed
+
+Fokus-Rauschregression (reale Aufnahme, plus in-band CQ_TEST_162826.raw):
+PASS Original noise only: '' (0.028s)
+PASS Repeat noise twice: '' (0.061s)
+PASS Noise before known synthetic CW: 'CQ CQ DE OE9SAU K' (0.051s)
+PASS Noise after known synthetic CW: 'CQ CQ DE OE9SAU K' (0.075s)
+PASS Noise before/after CW, actual E/T afterwards: 'CQ CQ DE OE9SAU K E T E T' (0.112s)
+PASS No extra text after real CW: 'SP6JOE SP6JOE CQ CQ SP6JOE SP6J' (0.163s)
+6/6 recorded-noise checks passed
+
+Schwierige echte Aufnahme CW_HYBRID_TEST_01.raw, 58 s, ohne verifizierte Mitschrift:
+v0.7 Fokus 100 Hz:
+JIM YF DE MF4NI X / IRQ CIVN DF E BMN EE 
+v0.7 Wide 100 Hz:
+U1M YV DE MFE4NI X RRIRQ CIVN DF E BMN E E 
+v0.6 Hybrid 100 Hz (aus v0.6-Verifikationslauf):
+U1M YF DE MFE4AI C RRIRQ CIVA DL E BMN EE
+Weiterhin erhebliche Fehler; keine nachgewiesene allgemeine Verbesserung.

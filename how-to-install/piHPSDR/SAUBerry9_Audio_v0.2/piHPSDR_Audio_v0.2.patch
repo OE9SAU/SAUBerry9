@@ -1,0 +1,151 @@
+--- a/src/pulseaudio.c
++++ b/src/pulseaudio.c
+@@ -28,6 +28,7 @@
+ #include "mode.h"
+ #include "vfo.h"
+ #include "message.h"
++#include "sauberry_audio_policy.h"
+ 
+ //
+ // Used fixed buffer sizes.
+@@ -66,13 +67,14 @@
+ GMutex audio_mutex;
+ 
+ static void source_list_cb(pa_context *context, const pa_source_info *s, int eol, void *data) {
+-  if (eol > 0) {
++  if (eol != 0) {
+     for (int i = 0; i < n_input_devices; i++) {
+       t_print("Input: %d: %s (%s)\n", input_devices[i].index, input_devices[i].name, input_devices[i].description);
+     }
+ 
+     g_mutex_unlock(&audio_mutex);
+-  } else if (n_input_devices < MAX_AUDIO_DEVICES) {
++  } else if (s && n_input_devices < MAX_AUDIO_DEVICES &&
++             sb9_audio_source_visible(s->name, s->monitor_of_sink != PA_INVALID_INDEX)) {
+     input_devices[n_input_devices].name = g_strdup(s->name);
+     input_devices[n_input_devices].description = g_strdup(s->description);
+     input_devices[n_input_devices].index = s->index;
+@@ -81,13 +83,13 @@
+ }
+ 
+ static void sink_list_cb(pa_context *context, const pa_sink_info *s, int eol, void *data) {
+-  if (eol > 0) {
++  if (eol != 0) {
+     for (int i = 0; i < n_output_devices; i++) {
+       t_print("Output: %d: %s (%s)\n", output_devices[i].index, output_devices[i].name, output_devices[i].description);
+     }
+ 
+     op = pa_context_get_source_info_list(pa_ctx, source_list_cb, NULL);
+-  } else if (n_output_devices < MAX_AUDIO_DEVICES) {
++  } else if (s && n_output_devices < MAX_AUDIO_DEVICES && sb9_audio_sink_visible(s->name)) {
+     output_devices[n_output_devices].name = g_strdup(s->name);
+     output_devices[n_output_devices].description = g_strdup(s->description);
+     output_devices[n_output_devices].index = s->index;
+@@ -150,11 +152,47 @@
+   pa_context_set_state_callback(pa_ctx, state_cb, NULL);
+ }
+ 
++/* Saved v0.1 settings may still refer to the now-hidden internal DATA bus.
++ * Resolve by name, never by the old (unstable) list index. */
++static int sb9_resolve_output(RECEIVER *rx) {
++  int fallback = -1, priority = 0;
++  for (int i = 0; i < n_output_devices; i++) {
++    if (strcmp(rx->audio_name, output_devices[i].name) == 0) {
++      rx->audio_device = i;
++      return 0;
++    }
++    int rank = sb9_audio_sink_priority(output_devices[i].name);
++    if (rank > priority) { fallback = i; priority = rank; }
++  }
++  if (fallback < 0) return -1;
++  t_print("SAUBerry9 audio: RX-%d saved sink %s -> %s\n",
++          rx->id, rx->audio_name, output_devices[fallback].name);
++  g_strlcpy(rx->audio_name, output_devices[fallback].name, sizeof(rx->audio_name));
++  rx->audio_device = fallback;
++  return 0;
++}
++
+ int audio_open_output(RECEIVER *rx) {
+   int result = 0;
+   pa_sample_spec sample_spec;
+   int err;
+   g_mutex_lock(&rx->local_audio_mutex);
++  if (sb9_resolve_output(rx) != 0) {
++    t_print("SAUBerry9 audio: no suitable RX output\n");
++    g_mutex_unlock(&rx->local_audio_mutex);
++    return -1;
++  }
++  enum sb9_audio_route route = sb9_audio_rx_route(rx->audio_name,
++                                g_getenv("SAUBERRY9_DATA_RX"), rx->id);
++  if (route != SB9_ROUTE_NORMAL) {
++    // audio_write/cw_audio_write already tolerate a NULL playstream.
++    // With managed DATA, the existing service feeds VBAN from RX0 once.
++    t_print("SAUBerry9 audio: RX-%d %s\n", rx->id,
++            route == SB9_ROUTE_DATA_ONLY ? "VBAN via managed DATA (no second stream)"
++                                         : "VBAN unavailable for this receiver");
++    g_mutex_unlock(&rx->local_audio_mutex);
++    return route == SB9_ROUTE_DATA_ONLY ? 0 : -1;
++  }
+   sample_spec.rate = 48000;
+   sample_spec.channels = 2;
+   sample_spec.format = PA_SAMPLE_FLOAT32NE;
+@@ -234,6 +272,21 @@
+   }
+ 
+   g_mutex_lock(&audio_mutex);
++  // Refuse stale/hidden or missing saved TX sources; never substitute another
++  // source silently. User selects the microphone or VBAN manually.
++  int found = 0;
++  for (int i = 0; i < n_input_devices; i++) {
++    if (strcmp(transmitter->microphone_name, input_devices[i].name) == 0) {
++      found = 1;
++      break;
++    }
++  }
++  if (!found || !sb9_audio_source_visible(transmitter->microphone_name, 0)) {
++    t_print("SAUBerry9 audio: TX source unavailable or hidden: %s; select manually\n",
++            transmitter->microphone_name);
++    g_mutex_unlock(&audio_mutex);
++    return -1;
++  }
+   pa_buffer_attr attr;
+   attr.maxlength = (uint32_t) -1;
+   attr.tlength = (uint32_t) -1;
+--- /dev/null
++++ b/src/sauberry_audio_policy.h
+@@ -0,0 +1,35 @@
++/* SAUBerry9 Audio selection v0.2, OE9SAU, GPL-3.0-or-later. */
++#ifndef SAUBERRY_AUDIO_POLICY_H
++#define SAUBERRY_AUDIO_POLICY_H
++#include <string.h>
++
++#define SB9_VBAN_RX "sauberry_vban_rx"
++static inline int sb9_audio_internal(const char *name) {
++  return name && strncmp(name, "sauberry_data_", sizeof("sauberry_data_") - 1) == 0;
++}
++static inline int sb9_audio_is_vban_rx(const char *name) {
++  return name && strcmp(name, SB9_VBAN_RX) == 0;
++}
++static inline int sb9_audio_sink_visible(const char *name) {
++  return name && *name && !sb9_audio_internal(name);
++}
++static inline int sb9_audio_source_visible(const char *name, int monitor) {
++  if (!name || !*name || monitor || sb9_audio_internal(name)) return 0;
++  size_t n = strlen(name), m = sizeof(".monitor") - 1;
++  return n < m || strcmp(name + n - m, ".monitor") != 0;
++}
++/* Select the best available ordinary playback fallback, never VBAN. */
++static inline int sb9_audio_sink_priority(const char *name) {
++  if (!sb9_audio_sink_visible(name) || sb9_audio_is_vban_rx(name)) return 0;
++  return strncmp(name, "alsa_output.usb-", sizeof("alsa_output.usb-") - 1) == 0 ? 2 : 1;
++}
++enum sb9_audio_route { SB9_ROUTE_NORMAL, SB9_ROUTE_DATA_ONLY, SB9_ROUTE_REFUSE };
++/* Managed DATA is already forwarded to VBAN. No independent local RX stream.
++ * DATA is RX0 only; RX1 cannot share this output simultaneously. */
++static inline enum sb9_audio_route sb9_audio_rx_route(const char *name, const char *enabled, int receiver_id) {
++  if (!sb9_audio_sink_visible(name)) return SB9_ROUTE_REFUSE;
++  if (sb9_audio_is_vban_rx(name) && enabled && strcmp(enabled, "1") == 0)
++    return receiver_id == 0 ? SB9_ROUTE_DATA_ONLY : SB9_ROUTE_REFUSE;
++  return SB9_ROUTE_NORMAL;
++}
++#endif

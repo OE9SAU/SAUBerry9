@@ -1,5 +1,7 @@
 # SAUBerry9 VBAN Client
 
+> **New combined application:** [SAUBerry9 Interface v1.0.1](../sauberry9_interface/README.md) adds a virtual WinKeyer / MRP40 support to the VBAN client. Version 0.4.2 remains available as a standalone RX/TX audio client. See the [current Raspberry Pi DATA audio setup](../how-to-install/piHPSDR/current/README.md).
+
 **Version:** 0.4.2  
 **Author:** OE9SAU  
 **Platform:** Windows 10 / 11

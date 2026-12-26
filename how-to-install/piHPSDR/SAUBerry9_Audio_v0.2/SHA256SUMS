@@ -1,0 +1,7 @@
+e57f1c320b8cf8798a7d2ff83a6f9e06a33a03585f6e065fea97f1d86db84052  ./COPYING.piHPSDR
+6aa92b6dd5154cd1c79092694f13fe3e3197bdf2c235d450675cd65ac540ab6d  ./README_DE.md
+d4be91ba120052ab9eb2945cac68cbdc833200fec120dfc060821f22d99d0954  ./piHPSDR_Audio_v0.2.patch
+a48ef62a64dd084e32422be030b50c301fdcb5bbbdeae844ad763266677df715  ./prepare-pihpsdr-test.sh
+196c6a243a7be1d715b0ecf546e3f0d59fb1f932967297e162ed16f5209c1534  ./start-audio-test.sh
+3fe8cabcb75015dac914480a6a793feb994a56b1b5621e12ab7d76b07f4cc8a1  ./tests/run.sh
+0f5d0c8f596abbeeedced5649861f78be480d4ff41def08ac72a2fb11acbeb7a  ./tests/test_policy.c

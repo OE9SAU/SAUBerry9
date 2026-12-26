@@ -1,0 +1,6 @@
+Patch (v0.1 -> v0.2) angewendet und mit Arbeitskopie verglichen: PASS
+C11 Test Textpuffer: PASS
+C11 Test VFO-Frequenzwechsel, Modewechsel, 350 ms Debounce: PASS
+Pango Layout: 640/800/1024 px, letzte zwei Zeilen 48 px: PASS
+Shell Syntax Vorbereitung/Start: PASS
+Gesamter GTK/WDSP Build / Live-RPi: ausstehend

@@ -1,5 +1,7 @@
 # SAUBerry9 – stabiler piHPSDR-Stand v0.4
 
+> Diese Version ist die erprobte ATU/PA-Basis. Der [aktuelle Gesamtstand vom 26.12.2026](../current/README.md) ergänzt AF, DATA/VBAN und die zweizeilige CW UI. Die folgenden Versionen und Rückwege bleiben erhalten.
+
 **OE9SAU · 19.12.2026 · Raspberry Pi 4 / Radioberry**
 
 Dieser Stand wurde am SAUBerry9 praktisch getestet. Das ATU-Popup, seine

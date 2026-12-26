@@ -1,0 +1,14 @@
+SAUBerry9 DATA v0.1, 20.12.2026
+Basis: DL1YCF piHPSDR 77bb7f022156b1360d39d5954edc3f98eabcd7fe
+Patch: git apply --check und Anwendung gegen receiver.c und Makefile
+des bereits angepassten Popup-v0.4-Stands: PASS.
+C-Hosttest: AF -40..0, MUTE-unabhängiger DATA-Pegel, TX-Mute,
+Clipping und begrenzte FIFO-Queue: PASS.
+Python-Tests: Modulparameter, Default-Geräte-Schutz, simulierte
+interaktive PTY-Sitzung: PASS.
+Shell-Syntax und Python-Syntax: PASS.
+Nicht ausgeführt: vollständiger piHPSDR-ARM-Build (GTK/GLib/PulseAudio/WDSP-
+Entwicklungsumgebung nicht vorhanden), neue VBAN-systemd-Integration auf
+Pi, tatsächliche Audiopegelmessung und Neustart des neuen Pakets.
+Vorgängertest auf echter Hardware: RX-FT8, CAT, PTT, TX-PCM-Peak 16559,
+HF-Tune an Dummyload vom Anwender bestätigt.

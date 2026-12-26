@@ -1,0 +1,275 @@
+diff --git a/Makefile b/Makefile
+index 6f72e1c..30df288 100644
+--- a/Makefile
++++ b/Makefile
+@@ -1072,6 +1072,7 @@ src/receiver.o: src/sliders.h src/actions.h src/waterfall.h
+ src/receiver.o: src/new_protocol.h src/MacOS.h src/old_protocol.h
+ src/receiver.o: src/soapy_protocol.h src/ext.h src/client_server.h
+ src/receiver.o: src/new_menu.h src/message.h
++src/receiver.o: src/sauberry_data_rx.h src/sauberry_data_rx_math.h
+ src/rigctl.o: src/receiver.h src/toolbar.h src/gpio.h src/band_menu.h
+ src/rigctl.o: src/sliders.h src/transmitter.h src/actions.h src/rigctl.h
+ src/rigctl.o: src/radio.h src/adc.h src/dac.h src/discovered.h src/channel.h
+diff --git a/src/receiver.c b/src/receiver.c
+index f211fe2..a86439c 100644
+--- a/src/receiver.c
++++ b/src/receiver.c
+@@ -55,6 +55,7 @@
+ #endif
+ #include "message.h"
+ #include "mystring.h"
++#include "sauberry_data_rx.h"
+ 
+ #define min(x,y) (x<y?x:y)
+ #define max(x,y) (x<y?y:x)
+@@ -1049,6 +1050,12 @@ static void rx_process_buffer(RECEIVER *rx) {
+   double left_sample, right_sample;
+   short left_audio_sample, right_audio_sample;
+   int i;
++  const int data_rx = sb9_data_enabled(rx->id);
++  const double af_gain = data_rx ? sb9_af_amplitude(rx->volume) : 1.0;
++  if (data_rx) {
++    // WDSP panel gain is unity in DATA mode; route before speaker AF.
++    sb9_data_submit(rx->audio_output_buffer, rx->output_samples, radio_is_transmitting());
++  }
+ 
+   //t_print("%s: rx=%p id=%d output_samples=%d audio_output_buffer=%p\n",__FUNCTION__,rx,rx->id,rx->output_samples,rx->audio_output_buffer);
+   for (i = 0; i < rx->output_samples; i++) {
+@@ -1060,8 +1067,16 @@ static void rx_process_buffer(RECEIVER *rx) {
+     } else {
+       left_sample = rx->audio_output_buffer[i * 2];
+       right_sample = rx->audio_output_buffer[(i * 2) + 1];
+-      left_audio_sample = (short)(left_sample * 32767.0);
+-      right_audio_sample = (short)(right_sample * 32767.0);
++      if (data_rx) {
++        // Preserve the existing AF/mute behavior for all normal audio paths.
++        left_sample = af_gain == 0.0 ? 0.0 : left_sample * af_gain;
++        right_sample = af_gain == 0.0 ? 0.0 : right_sample * af_gain;
++        left_audio_sample = sb9_audio_short(left_sample);
++        right_audio_sample = sb9_audio_short(right_sample);
++      } else {
++        left_audio_sample = (short)(left_sample * 32767.0);
++        right_audio_sample = (short)(right_sample * 32767.0);
++      }
+     }
+ 
+     if (rx->local_audio) {
+@@ -1544,7 +1559,9 @@ void rx_set_af_gain(const RECEIVER *rx) {
+     amplitude = pow(10.0, 0.05 * volume);
+   }
+ 
+-  SetRXAPanelGain1 (rx->id, amplitude);
++  // DATA RX1 needs demodulated samples even when AF is fully muted.
++  // Normal audio receives the same AF gain later, in rx_process_buffer.
++  SetRXAPanelGain1 (rx->id, sb9_data_enabled(rx->id) ? 1.0 : amplitude);
+ }
+ 
+ void rx_set_agc(RECEIVER *rx) {
+diff --git a/src/sauberry_data_rx.h b/src/sauberry_data_rx.h
+new file mode 100644
+index 0000000..a301e6f
+--- /dev/null
++++ b/src/sauberry_data_rx.h
+@@ -0,0 +1,144 @@
++/* SAUBerry9 independent RX data audio. GPL-3.0-or-later.
++ * OE9SAU, 20.12.2026. Included only by receiver.c.
++ * RX DSP never waits for a PulseAudio write. The process owns the worker
++ * until exit. A missing DATA sink must not stop speaker audio.
++ */
++#ifndef SAUBERRY_DATA_RX_H
++#define SAUBERRY_DATA_RX_H
++#include "sauberry_data_rx_math.h"
++
++#ifdef PULSEAUDIO
++#include <pulse/simple.h>
++#include <pulse/error.h>
++#include <string.h>
++
++#define SB9_DATA_BLOCK 512u
++static GMutex sb9_data_mutex;
++static GCond sb9_data_cond;
++static sb9_queue sb9_data_queue;
++static gsize sb9_data_initialized;
++static gboolean sb9_data_enabled_flag;
++static const char *sb9_data_sink;
++static double sb9_data_gain;
++
++static gpointer sb9_data_worker(gpointer not_used)
++{
++    (void)not_used;
++    pa_sample_spec spec = { .format = PA_SAMPLE_FLOAT32NE,
++                            .rate = 48000, .channels = 2 };
++    pa_buffer_attr attr = {
++        .maxlength = (uint32_t)-1,
++        .tlength = 4096u * sizeof(float) * 2u,
++        .prebuf = (uint32_t)-1,
++        .minreq = (uint32_t)-1,
++        .fragsize = (uint32_t)-1
++    };
++    float block[SB9_DATA_BLOCK * 2u];
++    pa_simple *stream = NULL;
++    int error = 0;
++    gboolean reported = FALSE;
++
++    for (;;) {
++        if (!stream) {
++            stream = pa_simple_new(NULL, "piHPSDR", PA_STREAM_PLAYBACK,
++                                   sb9_data_sink, "SAUBerry9 DATA RX",
++                                   &spec, NULL, &attr, &error);
++            if (!stream) {
++                if (!reported) {
++                    t_print("SAUBerry9 DATA RX: %s: %s; retrying\n",
++                            sb9_data_sink, pa_strerror(error));
++                    reported = TRUE;
++                }
++                g_usleep(1000000);
++                continue;
++            }
++            reported = FALSE;
++            /* No replay of stale samples collected while the sink was down. */
++            g_mutex_lock(&sb9_data_mutex);
++            sb9_data_queue.read_at = sb9_data_queue.count = 0;
++            g_mutex_unlock(&sb9_data_mutex);
++            t_print("SAUBerry9 DATA RX: connected to %s\n", sb9_data_sink);
++        }
++
++        g_mutex_lock(&sb9_data_mutex);
++        while (sb9_data_queue.count < SB9_DATA_BLOCK) {
++            g_cond_wait(&sb9_data_cond, &sb9_data_mutex);
++        }
++        for (size_t i = 0; i < SB9_DATA_BLOCK; ++i) {
++            float s = sb9_queue_get(&sb9_data_queue);
++            block[2u * i] = s;
++            block[2u * i + 1u] = s;
++        }
++        g_mutex_unlock(&sb9_data_mutex);
++
++        if (pa_simple_write(stream, block, sizeof(block), &error) < 0) {
++            t_print("SAUBerry9 DATA RX: write failed: %s\n", pa_strerror(error));
++            pa_simple_free(stream);
++            stream = NULL;
++            g_usleep(500000);
++        }
++    }
++    return NULL;
++}
++
++static gboolean sb9_data_enabled(int id)
++{
++    if (id != 0) return FALSE;
++    if (g_once_init_enter(&sb9_data_initialized)) {
++        const char *on = g_getenv("SAUBERRY9_DATA_RX");
++        if (on && strcmp(on, "1") == 0) {
++            const char *db_text = g_getenv("SAUBERRY9_DATA_RX_DB");
++            sb9_data_sink = g_getenv("SAUBERRY9_DATA_RX_SINK");
++            if (!sb9_data_sink || !*sb9_data_sink) sb9_data_sink = "sauberry_vban_rx";
++            double db = -6.0;
++            if (db_text && *db_text) {
++                char *end = NULL;
++                double n = g_ascii_strtod(db_text, &end);
++                if (end != db_text && *end == '\0' && isfinite(n) && n >= -60.0 && n <= 0.0)
++                    db = n;
++                else
++                    t_print("SAUBerry9 DATA RX: invalid gain, using -6 dB\n");
++            }
++            sb9_data_gain = pow(10.0, db * 0.05);
++            g_mutex_init(&sb9_data_mutex);
++            g_cond_init(&sb9_data_cond);
++            GError *err = NULL;
++            GThread *thread = g_thread_try_new("sb9-data-rx", sb9_data_worker, NULL, &err);
++            if (thread) {
++                g_thread_unref(thread);
++                sb9_data_enabled_flag = TRUE;
++                t_print("SAUBerry9 DATA RX: enabled, gain %.1f dB, sink %s\n", db, sb9_data_sink);
++            } else {
++                t_print("SAUBerry9 DATA RX: cannot start worker: %s\n", err ? err->message : "unknown");
++                if (err) g_error_free(err);
++            }
++        }
++        g_once_init_leave(&sb9_data_initialized, 1);
++    }
++    return sb9_data_enabled_flag;
++}
++
++/* Once per contiguous RX buffer, not for individual audio samples.
++ * Receiver 1 is the DATA receiver. Use left demodulated audio, duplicated
++ * to both channels of the tested stereo VBAN sink. Suppress own TX audio.
++ */
++static void sb9_data_submit(const double *interleaved, int frames, gboolean tx)
++{
++    if (frames <= 0 || !g_mutex_trylock(&sb9_data_mutex)) return;
++    if (tx) {
++        sb9_data_queue.read_at = sb9_data_queue.count = 0;
++    }
++    for (int i = 0; i < frames; ++i) {
++        sb9_queue_put(&sb9_data_queue,
++                      sb9_data_sample(interleaved[2 * i], sb9_data_gain, tx));
++    }
++    g_cond_signal(&sb9_data_cond);
++    g_mutex_unlock(&sb9_data_mutex);
++}
++
++#else
++static inline int sb9_data_enabled(int id) { (void)id; return 0; }
++static inline void sb9_data_submit(const double *s, int n, int tx)
++{ (void)s; (void)n; (void)tx; }
++#endif
++#endif
+diff --git a/src/sauberry_data_rx_math.h b/src/sauberry_data_rx_math.h
+new file mode 100644
+index 0000000..c6a1ab8
+--- /dev/null
++++ b/src/sauberry_data_rx_math.h
+@@ -0,0 +1,52 @@
++/* SAUBerry9 RX audio split; GPL-3.0-or-later. OE9SAU, 20.12.2026. */
++#ifndef SAUBERRY_DATA_RX_MATH_H
++#define SAUBERRY_DATA_RX_MATH_H
++#include <math.h>
++#include <stddef.h>
++
++static inline double sb9_af_amplitude(double db)
++{
++    if (db <= -39.5) return 0.0;
++    if (db > 0.0) return 1.0;
++    return pow(10.0, 0.05 * db);
++}
++static inline float sb9_data_sample(double sample, double gain, int tx)
++{
++    if (tx || !isfinite(sample)) return 0.0f;
++    double v = sample * gain;
++    if (v > 1.0) return 1.0f;
++    if (v < -1.0) return -1.0f;
++    return (float)v;
++}
++static inline short sb9_audio_short(double sample)
++{
++    if (!isfinite(sample)) return 0;
++    if (sample > 1.0) sample = 1.0;
++    if (sample < -1.0) sample = -1.0;
++    return (short)(sample * 32767.0);
++}
++
++/* Caller serializes access. Full queue drops oldest sample. */
++#define SB9_QUEUE_CAP 8192u
++typedef struct {
++    float samples[SB9_QUEUE_CAP];
++    size_t read_at, count;
++} sb9_queue;
++static inline void sb9_queue_put(sb9_queue *q, float sample)
++{
++    if (q->count == SB9_QUEUE_CAP) {
++        q->read_at = (q->read_at + 1u) % SB9_QUEUE_CAP;
++        --q->count;
++    }
++    q->samples[(q->read_at + q->count) % SB9_QUEUE_CAP] = sample;
++    ++q->count;
++}
++static inline float sb9_queue_get(sb9_queue *q)
++{
++    if (!q->count) return 0.0f;
++    float sample = q->samples[q->read_at];
++    q->read_at = (q->read_at + 1u) % SB9_QUEUE_CAP;
++    --q->count;
++    return sample;
++}
++#endif

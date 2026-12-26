@@ -1,0 +1,6 @@
+# 14.12.2026 | OE9SAU | piHPSDR Autostart
+(
+    sleep 5
+    cd /home/pi/pihpsdr-cw-v02-test || exit 1
+    /home/pi/pihpsdr-cw-v02-test/start-cw-test.sh >> /home/pi/pihpsdr-start.log 2>&1
+) &

@@ -10,6 +10,8 @@ Rama VU3RDD and Deepu VU3TLD for suggestions and design reviews from the beginni
 
 ## AGC OFF update – v2.4.7 (23.12.2026)
 
+Current SAUBerry9 configuration: [piHPSDR CW UI v0.2, DATA audio, AF/CAT and autostart](../how-to-install/piHPSDR/current/README.md). For new SAUBerry9 installations use the v2.4.7 application and the v2.4.6 Pico firmware. The original controller instructions further below are historical.
+
 - [Radioberry Console Application v2.4.7 – all five AGC modes](Software/Application_v2.4.7/README.md)
 - AGC encoder push cycles OFF → LONG → SLOW → MEDIUM → FAST → OFF.
 - Hardware-tested by OE9SAU; v2.4.7 active on SAUBerry9. Pico firmware v2.4.6 and all other controls remain unchanged.

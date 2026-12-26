@@ -1,5 +1,7 @@
 
 # v1.0 fork by OE9SAU 
+
+**Current integration (December 2026):** The MAX11613 at I²C address 0x34 is read via the Radioberry daemon. The [PA Measure v0.1 patch and calibration notes](../how-to-install/piHPSDR/SAUBerry9-v0.4/SAUBerry9_PA_Measure_v0.1/README_DE.md) provide the piHPSDR power/SWR/temperature display (AIN0 REV, AIN1 TEMP, AIN2 IPA, AIN3 FWD). The final PA/current calibration remains open. See the [current software configuration](../how-to-install/piHPSDR/current/README.md).
 add the temp. sensor and current measurement from master preamp pcb to my own small vswr bridge pcb
 
 ![vswr temp bridge by OE9SAU](vswr_extension_bridge.png)

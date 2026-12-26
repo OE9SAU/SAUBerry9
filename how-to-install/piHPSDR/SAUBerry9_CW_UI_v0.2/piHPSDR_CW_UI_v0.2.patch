@@ -1,0 +1,194 @@
+diff --git a/Makefile b/Makefile
+index 6ed3749..806c3ae 100644
+--- a/Makefile
++++ b/Makefile
+@@ -560,6 +560,7 @@ src/ps_menu.h \
+ src/radio.h \
+ src/sauberry_cw_view.h \
+ src/sauberry_cw_text.h \
++src/sauberry_cw_tune.h \
+ src/radio_menu.h \
+ src/receiver.h \
+ src/rigctl.h \
+@@ -1050,7 +1051,7 @@ src/pulseaudio.o: src/receiver.h src/transmitter.h src/audio.h src/mode.h
+ src/pulseaudio.o: src/vfo.h src/message.h
+ # SAUBerry9 CW display
+ src/radio.o: src/sauberry_cw_view.h
+-src/sauberry_cw_view.o: src/sauberry_cw_view.h src/sauberry_cw_text.h
++src/sauberry_cw_view.o: src/sauberry_cw_view.h src/sauberry_cw_text.h src/sauberry_cw_tune.h
+ src/radio.o: src/appearance.h src/adc.h src/dac.h src/audio.h src/receiver.h
+ src/radio.o: src/discovered.h src/filter.h src/mode.h src/main.h src/radio.h
+ src/radio.o: src/transmitter.h src/agc.h src/band.h src/bandstack.h
+diff --git a/src/radio.c b/src/radio.c
+index 7998ae0..189ac0d 100644
+--- a/src/radio.c
++++ b/src/radio.c
+@@ -341,7 +341,11 @@ static gboolean cw_line_tick(gpointer unused) {
+     cw_line_visible = selected;
+     radio_reconfigure();
+   }
+-  sb9_cw_view_poll(selected, tx);
++  /* Track RX VFO A, not TX/split or AF/RF encoder activity.
++   * CTUN tuning changes ctun_frequency rather than the hardware center. */
++  const gint64 frequency_hz = vfo[VFO_A].ctun ?
++    vfo[VFO_A].ctun_frequency : vfo[VFO_A].frequency;
++  sb9_cw_view_poll(selected, tx, frequency_hz, vfo[VFO_A].mode);
+   return G_SOURCE_CONTINUE;
+ }
+ 
+diff --git a/src/sauberry_cw_tune.h b/src/sauberry_cw_tune.h
+new file mode 100644
+index 0000000..d5ee6c3
+--- /dev/null
++++ b/src/sauberry_cw_tune.h
+@@ -0,0 +1,34 @@
++/* SAUBerry9 VFO debounce state, GPL-3.0-or-later. */
++#ifndef SAUBERRY_CW_TUNE_H
++#define SAUBERRY_CW_TUNE_H
++#include <stdint.h>
++#define SB9_CW_SETTLE_US INT64_C(350000)
++typedef struct {
++    int valid;
++    int64_t hz;
++    int mode;
++    int64_t resume_at;
++} sb9_cw_tune;
++/* Called on the GUI thread before reading any decoder output.
++ * Return 1 exactly when the currently selected receive frequency or mode
++ * has changed. Debounce deadline is extended for every detected change.
++ */
++static inline int sb9_cw_tune_update(sb9_cw_tune *s,
++                                     int64_t hz, int mode, int64_t now) {
++    if (!s->valid) {
++        s->valid=1;
++        s->hz=hz;
++        s->mode=mode;
++        s->resume_at=0;
++        return 0;
++    }
++    if (s->hz==hz && s->mode==mode) return 0;
++    s->hz=hz;
++    s->mode=mode;
++    s->resume_at=now+SB9_CW_SETTLE_US;
++    return 1;
++}
++static inline int sb9_cw_tune_ready(const sb9_cw_tune *s, int64_t now) {
++    return s->valid && now>=s->resume_at;
++}
++#endif
+diff --git a/src/sauberry_cw_view.c b/src/sauberry_cw_view.c
+index 75b4dec..c548ba1 100644
+--- a/src/sauberry_cw_view.c
++++ b/src/sauberry_cw_view.c
+@@ -4,6 +4,7 @@
+  */
+ #include "sauberry_cw_view.h"
+ #include "sauberry_cw_text.h"
++#include "sauberry_cw_tune.h"
+ #include <gio/gio.h>
+ #include <pango/pangocairo.h>
+ #include <unistd.h>
+@@ -17,6 +18,7 @@
+ static GtkWidget *view;
+ static GSubprocess *capture, *decoder;
+ static sb9_cw_text history;
++static sb9_cw_tune tuning;
+ static gint64 retry_at;
+ static gboolean session, unavailable;
+ 
+@@ -25,20 +27,31 @@ static gboolean draw_line(GtkWidget *widget, cairo_t *cr, gpointer unused) {
+     int w=gtk_widget_get_allocated_width(widget);
+     int h=gtk_widget_get_allocated_height(widget);
+     const char *text=unavailable ? "CW: Audio / Decoder unavailable" :
+-                       history.len ? history.text : "CW";
++                       history.text;
+     cairo_set_source_rgb(cr, .19, .19, .19);
+     cairo_paint(cr);
+-    cairo_rectangle(cr, 5, 0, MAX(0,w-10), h);
++    cairo_rectangle(cr, 5, 4, MAX(0,w-10), MAX(0,h-8));
+     cairo_clip(cr);
+     PangoLayout *layout=gtk_widget_create_pango_layout(widget,text);
+     PangoFontDescription *font=pango_font_description_from_string("Monospace");
+     pango_font_description_set_absolute_size(font,20*PANGO_SCALE);
+     pango_layout_set_font_description(layout,font);
+     pango_layout_set_single_paragraph_mode(layout,TRUE);
+-    int tw,th;
+-    pango_layout_get_pixel_size(layout,&tw,&th);
+-    /* Unconstrained text never affects widget allocation. Show its tail. */
+-    cairo_move_to(cr, MIN(5,w-5-tw), MAX(0,(h-th)/2));
++    pango_layout_set_width(layout,MAX(1,w-10)*PANGO_SCALE);
++    pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
++    pango_layout_set_spacing(layout,0);
++    /* Word-wrap across the entire width. Display the final two logical
++     * lines of history. Clipping also hides every older line completely. */
++    const int first=MAX(0,pango_layout_get_line_count(layout)-2);
++    PangoLayoutIter *iter=pango_layout_get_iter(layout);
++    for (int i=0;i<first;i++) {
++        if (!pango_layout_iter_next_line(iter)) break;
++    }
++    int top,bottom;
++    pango_layout_iter_get_line_yrange(iter,&top,&bottom);
++    pango_layout_iter_free(iter);
++    (void)bottom;
++    cairo_move_to(cr,5,4.0-(double)top/PANGO_SCALE);
+     cairo_set_source_rgb(cr,.96,.96,.96);
+     pango_cairo_show_layout(cr,layout);
+     pango_font_description_free(font);
+@@ -68,6 +81,7 @@ void sb9_cw_view_stop(void) {
+     unavailable=FALSE;
+     retry_at=0;
+     history=(sb9_cw_text){0};
++    tuning=(sb9_cw_tune){0};
+ }
+ 
+ #ifdef __linux__
+@@ -147,7 +161,8 @@ static void start_children(void) {
+     g_message("SAUBerry9 CW: v0.7, DATA RX, wide 400-900 Hz");
+ }
+ 
+-void sb9_cw_view_poll(gboolean selected, gboolean transmitting) {
++void sb9_cw_view_poll(gboolean selected, gboolean transmitting,
++                      gint64 frequency_hz, int mode) {
+     if (!view) return;
+     if (!selected) {
+         if (session) {
+@@ -161,10 +176,22 @@ void sb9_cw_view_poll(gboolean selected, gboolean transmitting) {
+         history=(sb9_cw_text){0};
+         gtk_widget_queue_draw(view);
+     }
++    const gint64 now=g_get_monotonic_time();
++    if (sb9_cw_tune_update(&tuning,frequency_hz,mode,now)) {
++        /* Do not merely clear the text: terminate the old PCM and decoder
++         * streams so delayed characters from the previous station cannot
++         * refill the display. Start once the VFO has settled. */
++        stop_children();
++        history=(sb9_cw_text){0};
++        unavailable=FALSE;
++        retry_at=0;
++        gtk_widget_queue_draw(view);
++    }
++    if (!sb9_cw_tune_ready(&tuning,now)) return;
+     /* Retain capture through normal CW TX/RX transitions; DATA RX is muted
+      * during TX by the existing audio path. Never append text during TX.
+      */
+-    if (!decoder && !transmitting && g_get_monotonic_time()>=retry_at)
++    if (!decoder && !transmitting && now>=retry_at)
+         start_children();
+     if (!decoder) return;
+ 
+diff --git a/src/sauberry_cw_view.h b/src/sauberry_cw_view.h
+index 8d230a5..169075b 100644
+--- a/src/sauberry_cw_view.h
++++ b/src/sauberry_cw_view.h
+@@ -2,8 +2,9 @@
+ #ifndef SAUBERRY_CW_VIEW_H
+ #define SAUBERRY_CW_VIEW_H
+ #include <gtk/gtk.h>
+-#define SB9_CW_HEIGHT 32
++#define SB9_CW_HEIGHT 56
+ GtkWidget *sb9_cw_view_new(void);
+-void sb9_cw_view_poll(gboolean selected, gboolean transmitting);
++void sb9_cw_view_poll(gboolean selected, gboolean transmitting,
++                      gint64 frequency_hz, int mode);
+ void sb9_cw_view_stop(void);
+ #endif

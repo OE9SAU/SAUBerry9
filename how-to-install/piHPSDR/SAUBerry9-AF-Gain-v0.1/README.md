@@ -1,5 +1,7 @@
 # SAUBerry9 – AF Gain in 1-dB-Schritten v0.1
 
+> Teil der [aktuellen SAUBerry9-Patchkette](../current/README.md). RBC v2.4.3 ist eine frühere Stufe; aktuell wird [RBC v2.4.7](../../../Radioberry_Console/Software/Application_v2.4.7/README.md) eingesetzt.
+
 OE9SAU · 20.12.2026 · Auf Raspberry Pi getestet
 
 Erweiterung des bewährten [SAUBerry9 piHPSDR v0.4](../SAUBerry9-v0.4/README.md)

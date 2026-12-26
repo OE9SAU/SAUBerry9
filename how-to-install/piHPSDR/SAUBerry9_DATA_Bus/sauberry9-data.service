@@ -1,0 +1,13 @@
+[Unit]
+Description=SAUBerry9 DATA Audio Bus
+Wants=pipewire.service pipewire-pulse.service
+After=pipewire.service pipewire-pulse.service wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/lib/sauberry9/data-audio.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

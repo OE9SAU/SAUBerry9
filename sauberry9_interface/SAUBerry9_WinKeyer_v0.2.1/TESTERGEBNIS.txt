@@ -1,0 +1,37 @@
+test_abort (test_bridge.TestBridge.test_abort) ... ok
+test_buffer_flow (test_bridge.TestBridge.test_buffer_flow) ... ok
+test_busy_guard (test_bridge.TestBridge.test_busy_guard) ... ok
+test_clear_idle_then_text (test_bridge.TestBridge.test_clear_idle_then_text) ... ok
+test_closed_and_tune (test_bridge.TestBridge.test_closed_and_tune) ... Tune/key-down not supported in v0.2.1
+ok
+test_cq (test_bridge.TestBridge.test_cq) ... ok
+test_early_rx (test_bridge.TestBridge.test_early_rx) ... ok
+test_handshake_split (test_bridge.TestBridge.test_handshake_split) ... ok
+test_host_close_abort (test_bridge.TestBridge.test_host_close_abort) ... ok
+test_if (test_bridge.TestBridge.test_if) ... ok
+test_long_buffer_and_word_boundaries (test_bridge.TestBridge.test_long_buffer_and_word_boundaries) ... ok
+test_mode_guard (test_bridge.TestBridge.test_mode_guard) ... ok
+test_never_tx (test_bridge.TestBridge.test_never_tx) ... ok
+test_no_rf_on_init (test_bridge.TestBridge.test_no_rf_on_init) ... ok
+test_speed_clamp_and_delimiters (test_bridge.TestBridge.test_speed_clamp_and_delimiters) ... ok
+test_split_guard (test_bridge.TestBridge.test_split_guard) ... ok
+test_socket (test_bridge.TestCAT.test_socket) ... ok
+test_abort_during_tail (test_bridge.TestHang.test_abort_during_tail) ... ok
+test_long_text_no_extra_interior_blanks (test_bridge.TestHang.test_long_text_no_extra_interior_blanks) ... ok
+test_mrp_speed_reply (test_bridge.TestHang.test_mrp_speed_reply) ... ok
+test_new_text_during_hang (test_bridge.TestHang.test_new_text_during_hang) ... ok
+test_no_tail_on_blank_or_idle (test_bridge.TestHang.test_no_tail_on_blank_or_idle) ... ok
+test_rx_before_tail_no_restart (test_bridge.TestHang.test_rx_before_tail_no_restart) ... ok
+test_tail_math (test_bridge.TestHang.test_tail_math) ... ok
+test_tail_not_retriggered (test_bridge.TestHang.test_tail_not_retriggered) ... ok
+test_tail_only_after_real_text (test_bridge.TestHang.test_tail_only_after_real_text) ... ok
+test_echo_disabled (test_bridge.TestHostEcho.test_echo_disabled) ... ok
+test_echo_order_streamed_characters (test_bridge.TestHostEcho.test_echo_order_streamed_characters) ... ok
+test_exact_echo_with_spaces (test_bridge.TestHostEcho.test_exact_echo_with_spaces) ... ok
+test_only_host_characters_not_lead_tail (test_bridge.TestHostEcho.test_only_host_characters_not_lead_tail) ... ok
+test_spaces_only_echo_without_rf (test_bridge.TestHostEcho.test_spaces_only_echo_without_rf) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 0.134s
+
+OK

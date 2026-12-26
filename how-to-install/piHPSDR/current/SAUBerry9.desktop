@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=SAUBerry9
+Exec=/home/pi/pihpsdr-cw-v02-test/start-cw-test.sh
+Path=/home/pi/pihpsdr-cw-v02-test
+Terminal=false
+Categories=Network;HamRadio;

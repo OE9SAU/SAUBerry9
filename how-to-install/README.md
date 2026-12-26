@@ -1,5 +1,7 @@
 # Radioberry-Erstinstallation auf sauberry9
 
+> **Aktueller Stand 26.12.2026:** [SAUBerry9 CW UI v0.2 – vollständige Patchkette, DATA/VBAN, Desktop/Autostart und RBC v2.4.7](piHPSDR/current/README.md). Dieser Leitfaden beschreibt die frühere Basisinstallation (RBC 2.4.2, ursprünglicher Autostart). Für die aktuelle Version die verlinkte Anleitung verwenden; nicht beide Auto­start-Methoden gleichzeitig aktivieren.
+
 ## Bekannter Sollstand
 
 | Bereich | Einstellung | Stand auf der früheren Installation |

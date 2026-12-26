@@ -1,5 +1,7 @@
 # piHPSDR für RBC 2.4.2
 
+> **Aktueller Stand:** [Installation CW UI v0.2 / RBC 2.4.7 / DATA-Audio](current/README.md). Die nachstehende RA-Rundung ist weiterhin Voraussetzung der Patchkette; der restliche Leitfaden dokumentiert die ursprüngliche Basis.
+
 15.12.2026 | OE9SAU | RA liest RX1-Gain aus und rundet in beiden Richtungen.
 Basis [DL1YCF Rel-2.3, 77bb7f0](https://github.com/dl1ycf/pihpsdr/blob/77bb7f0/src/rigctl.c).
 Die Änderung betrifft nur die RF-Gain-Umrechnung in rigctl.c.
