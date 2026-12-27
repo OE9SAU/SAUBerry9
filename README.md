@@ -1,5 +1,6 @@
 # SAUBerry9 – Radioberry-based SDR transceiver
 
+![Case front draft](pics/SAUBerry_front_v1.1.png)
 By OE9SAU · Current software status: 26.12.2026
 
 SAUBerry9 is my own transceiver project based on [Radioberry by PA3GSB](https://github.com/pa3gsb/Radioberry-2.x), with a Raspberry Pi 4, touch display, hardware console, RF filters, ATU and PA measurement.
