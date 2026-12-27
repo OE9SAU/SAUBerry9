@@ -1,0 +1,22 @@
+SAUBerry9 Web Control v0.4 – UDP-Test ohne Audio, CAT oder HF
+
+1. Windows lokal
+ZIP vollständig entpacken. Python 3.10 oder neuer verwenden.
+Web Control beenden, damit UDP 19091 frei ist.
+Spektrum-Test.cmd doppelklicken und bei der IP-Frage einfach Enter drücken.
+Nach ca. 2 Sekunden erscheint Empfang aktiv. Drei feste Linien und eine
+wandernde Linie sind künstliche Testdaten. Die Übertragung nutzt echte
+UDP-Pakete über 127.0.0.1. Die Bildrate liegt ungefähr bei 15 Bildern/s.
+Zum Beenden im Konsolenfenster Strg+C drücken.
+
+2. Raspberry Pi nach Windows über LAN oder WLAN
+Auf dem PC Spektrum-Test.cmd erneut starten, diesmal die Pi-IP eintragen.
+Auf dem Pi nur Spektrum-Test.py in den Home-Ordner kopieren.
+Die Windows-IPv4 mit ipconfig ermitteln. Die folgende Beispiel-IP ersetzen:
+python3 ~/Spektrum-Test.py 192.168.1.42
+Bei Bedarf Windows-Firewall für UDP 19091 im privaten Netz nur von der
+Pi-IP freigeben. Nicht gleichzeitig Testdaten und echte Spektraldaten senden.
+Bei Erfolg erscheint dasselbe Testmuster. Auf dem Pi mit Strg+C beenden.
+
+3. Für echte RX1-Daten den Test schließen und Start.cmd verwenden.
+Der v0.4-Patch benötigt eine aktive CAT-Verbindung. Siehe Anleitung.txt.
