@@ -1,18 +1,18 @@
 # SAUBerry9 Interface – Windows
 
-OE9SAU · aktueller Quellstand v1.0.1 (25.12.2026)
+OE9SAU · aktueller Quellstand v1.1.0
 
-Kombiniert VBAN-Audio RX/TX und den virtuellen CAT-WinKeyer in einem
+Kombiniert VBAN-Audio RX/TX mit separatem RX-Monitor und den virtuellen CAT-WinKeyer in einem
 Querformat-Fenster. Der eigenständige [VBAN Client v0.4.2](../vban_client/README.md)
 bleibt als Alternative erhalten. Der [WinKeyer v0.2.1](SAUBerry9_WinKeyer_v0.2.1/README.md)
 steht auch separat als Konsolenprogramm zur Verfügung.
 
-- [Interface v1.0.1 – Quellcode, Bedienung und Build](SAUBerry9_Interface_v1.0.1/README.md)
+- [Interface v1.1.0 – Quellcode, Bedienung und Build](SAUBerry9_Interface_v1.1.0/README.md)
 - [Aktueller Raspberry-Pi-Stand](../how-to-install/piHPSDR/current/README.md)
 
 ## Start / Windows-EXE
 
-PowerShell im Ordner `sauberry9_interface/SAUBerry9_Interface_v1.0.1` öffnen:
+PowerShell im Ordner `sauberry9_interface/SAUBerry9_Interface_v1.1.0` öffnen:
 
 ```powershell
 Clear-Host
@@ -26,7 +26,7 @@ py -3 -m pip install pyinstaller
 .\build-exe.cmd
 ```
 
-Ergebnis: `dist\SAUBerry9_Interface_v1.0.1.exe`. Der Quellstand,
+Ergebnis: `dist\SAUBerry9_Interface_v1.1.0.exe`. Der Quellstand,
 Icon und die Buildskripte sind vorhanden. Diese Ablage enthält keine
 neu auf Windows erstellte EXE. VSPE und virtuelle Audiokabel müssen
 separat installiert sein; keine Treiber oder Lizenzen enthalten.
