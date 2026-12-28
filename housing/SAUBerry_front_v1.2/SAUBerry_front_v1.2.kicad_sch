@@ -5042,7 +5042,7 @@
 			)
 		)
 	)
-	(global_label "LED M2"
+	(global_label "LED F2"
 		(shape input)
 		(at 129.54 44.45 0)
 		(fields_autoplaced yes)
@@ -5054,7 +5054,7 @@
 		)
 		(uuid "2b838dd0-f3d1-46a5-9eca-3558e435f992")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 139.6008 44.45 0)
+			(at 139.238 44.45 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5086,7 +5086,7 @@
 			)
 		)
 	)
-	(global_label "LED M1"
+	(global_label "LED F1"
 		(shape input)
 		(at 129.54 46.99 0)
 		(fields_autoplaced yes)
@@ -5098,7 +5098,7 @@
 		)
 		(uuid "3f917543-55a5-496a-b389-c557a9ddce7a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 139.6008 46.99 0)
+			(at 139.238 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5416,7 +5416,7 @@
 			)
 		)
 	)
-	(global_label "LED M3"
+	(global_label "LED F3"
 		(shape input)
 		(at 129.54 41.91 0)
 		(fields_autoplaced yes)
@@ -5428,7 +5428,7 @@
 		)
 		(uuid "f645299b-f6e0-4423-b8e1-d46da1e47e20")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 139.6008 41.91 0)
+			(at 139.238 41.91 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6720,7 +6720,7 @@
 				)
 			)
 		)
-		(property "Value" "M2"
+		(property "Value" "F2"
 			(at 36.576 52.578 0)
 			(effects
 				(font
@@ -7325,7 +7325,7 @@
 				)
 			)
 		)
-		(property "Value" "LED M1"
+		(property "Value" "LED F1"
 			(at 77.47 71.374 0)
 			(effects
 				(font
@@ -8138,7 +8138,7 @@
 				)
 			)
 		)
-		(property "Value" "M1"
+		(property "Value" "F1"
 			(at 36.576 44.196 0)
 			(effects
 				(font
@@ -9122,7 +9122,7 @@
 				)
 			)
 		)
-		(property "Value" "LED M3"
+		(property "Value" "LED F3"
 			(at 96.266 76.454 0)
 			(effects
 				(font
@@ -9265,7 +9265,7 @@
 				)
 			)
 		)
-		(property "Value" "LED M2"
+		(property "Value" "LED F2"
 			(at 86.868 73.914 0)
 			(effects
 				(font
@@ -9480,7 +9480,7 @@
 				)
 			)
 		)
-		(property "Value" "M3"
+		(property "Value" "F3"
 			(at 36.83 61.214 0)
 			(effects
 				(font
