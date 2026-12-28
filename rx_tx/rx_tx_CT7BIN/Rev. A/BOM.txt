@@ -1,0 +1,38 @@
+Partlist exported from /home/samuel/eagle/Radioberry Relay (Rev. A)/Radioberry Relay.sch at 17/07/26 21:46
+
+Part Value          Device         Package       Description                                                                                          MF          MPN              OC_FARNELL OC_NEWARK
+C1   1u             C-EUC0805      C0805         CAPACITOR, European symbol                                                                                                                            
+C2   100n           C-EUC0805      C0805         CAPACITOR, European symbol                                                                                                                            
+C3   1u             C-EUC0805      C0805         CAPACITOR, European symbol                                                                                                                            
+C4   100n           C-EUC0805      C0805         CAPACITOR, European symbol                                                                                                                            
+C5   1u             C-EUC0805      C0805         CAPACITOR, European symbol                                                                                                                            
+C6   1u             C-EUC0805      C0805         CAPACITOR, European symbol                                                                                                                            
+C7   1u             C-EUC0805      C0805         CAPACITOR, European symbol                                                                                                                            
+C8   1u             C-EUC0805      C0805         CAPACITOR, European symbol                                                                                                                            
+D1   MMSD4148       MMSD4148       SOD123        MMSD4148 Small Signal Diode                                                                          Fairchild   MMSD4148         1467565    58K1902  
+D2   MMSD4148       MMSD4148       SOD123        MMSD4148 Small Signal Diode                                                                          Fairchild   MMSD4148         1467565    58K1902  
+D3   MMSD4148       MMSD4148       SOD123        MMSD4148 Small Signal Diode                                                                          Fairchild   MMSD4148         1467565    58K1902  
+F1   1210L075/24    1210L075/24    1210L         Polyfuse Resettable PTC                                                                              Littelfuse  1210L075/24PR    2383298    88T7687  
+J1   PINSKT-10X2P   PINSKT-10X2P   PINSKT-10X2P  20-pin socket - Two rows                                                                                                                              
+J2   ZX62D-B-5PA8   ZX62D-B-5PA8   ZX62D-B-5PA8  Micro USB Type B Connector - Standard, Shell Through Hole                                            Hirose      ZX62D-B-5PA8(30) 2554981    84Y6709  
+J3   132136         132136         132136        Amphenol RF 132136                                                                                   Amphenol RF 132136           2112466    99H5025  
+J4   132136         132136         132136        Amphenol RF 132136                                                                                   Amphenol RF 132136           2112466    99H5025  
+J5   132136         132136         132136        Amphenol RF 132136                                                                                   Amphenol RF 132136           2112466    99H5025  
+J6   PJRAN1X1U01AUX PJRAN1X1U01AUX PJRAN1X1UXXX  Switchcraft PJRAN1X1UxxX Phono Jacks                                                                 Switchcraft PJRAN1X1U01AUX   unknown    62AC8868 
+J7   PINHDR-5X2P    PINHDR-5X2P    PINHDR-5X2P   10-pin header - Two rows                                                                                                                              
+J8   PINHDR-3X1P90  PINHDR-3X1P90  PINHDR-3X1P90 3-pin header - Single row                                                                                                                             
+K1   G6K-2P-Y_DC5   G6K-2P-Y_DC5   G6K-2P-Y      G6K Series - Surface Mount Relay with a Small Size and Low Profile for Space Saving on Circuit Board Omron       G6K-2P-Y DC5     4446136    14J0706  
+Q1   BSS138         BSS138         SOT23         BSS138 N-Channel Logic Level Enhancement Mode Field Effect Transistor                                Fairchild   BSS138           9845330    67R2009  
+Q2   FDN327N        FDN327N        SOT23         FDN327N N-Channel 1.8 Vgs Specified PowerTrench&reg; MOSFET                                          Fairchild   FDN327N          1471048    82C2523  
+Q3   FDN327N        FDN327N        SOT23         FDN327N N-Channel 1.8 Vgs Specified PowerTrench&reg; MOSFET                                          Fairchild   FDN327N          1471048    82C2523  
+R1   4,7K           R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R2   1M             R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R3   100            R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R4   100            R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R5   100            R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R6   100            R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R7   2,2K           R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R8   2,2K           R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R9   2,2K           R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R10  2,2K           R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             
+R11  4,7K           R-EU_R0805     R0805         RESISTOR, European symbol                                                                                                                             

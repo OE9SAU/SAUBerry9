@@ -1,0 +1,27 @@
+Lista de componentes:
+C1/3/5-8 – Condensador cerâmico multi-camada 1µF 10V (0805);
+C2/4 – Condensador cerâmico multi-camada 100nF 10V (0805);
+D1-3 – Díodo de comutação rápida MMSD4148;
+F1 – Fusível PPTC 1210L075/24;
+J1 – Conector 'header' fêmea de 10x2 pinos;
+J2 – Conector USB Hirose ZX62D-B-5PA8;
+J3-5 – Conector BNC Amphenol RF 132136;
+J6 – Conector RCA Switchcraft PJRAN1X1U01AUX;
+J7 – Conector 'header' macho de 5x2 pinos;
+J8 – Conector 'header' macho de 3 pinos 90°;
+K1 – Relé de sinais Omron G6K-2P-Y DC5;
+Q1 – Transístor MOSFET BSS138;
+Q2/3 – Transístor MOSFET de potência FDN327N;
+R1/11 – Resistor de filme espesso 4,7KΩ±5% 1/8W (0805);
+R2 – Resistor de filme espesso 1MΩ±5% 1/8W (0805);
+R3-6 – Resistor de filme espesso 100Ω±5% 1/8W (0805);
+R7-10 – Resistor de filme fino 2,2KΩ±5% 1/8W (0805).
+
+Identificação dos conectores:
+J1 – Conector para o Radioberry;
+J2 – Conector USB para reforço de alimentação;
+J3 – Sinal RF correspondente ao TX do Radioberry ou amplificador externo;
+J4 – Sinal RF correspondente ao RX do Radioberry;
+J5 – Sistema de antena;
+J6 – Controlo para amplificador externo;
+J7 – Sinais de comando (dot, dash, key e PTT) e controlo (amplificador externo).
