@@ -5,6 +5,8 @@ from interface_launcher import WindowsLauncher
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import struct,time
+from dxcluster import Cluster
+cluster=Cluster()
 
 def waterfall(d):
     auto=d.get('automatic',True) is True
@@ -59,6 +61,10 @@ class Spectrum:
                     result.update(filterLeft=fl/1000000,filterRight=fh/1000000,vfoPosition=vf/1000000)
         return result
 spectrum=Spectrum()
+
+# Map piHPSDR mode.h indices to persistent IDs. IDs 1..9 keep legacy memories.
+NATIVE = (1,2,10,7,3,4,5,9,11,6,12,13)
+LEGACY = (1,2,3,4,5,6,7,9)
 
 class Radio:
     sock = None
@@ -134,6 +140,7 @@ class Radio:
                 raise ValueError('Lokale IPv4-Adresse und Port prüfen')
             self.sock=socket.create_connection((str(ip),port),1.5)
             self.skip=set()
+            self.native=True
             self.peer=str(ip)
             self.destination=''
             self.subscribe(waterfall(d))
@@ -144,14 +151,16 @@ class Radio:
         if not self.sock: raise ValueError('CAT getrennt')
         if 'fa' in d or 'md' in d:
             if d.get('write') is not True: raise ValueError('Nur Lesen')
+            if 'md' in d and d['md'] not in (NATIVE if self.native else LEGACY):
+                raise ValueError('Betriebsart nicht verfügbar')
             if 'fa' in d:
                 f=int(d['fa'])
                 if not 100000<=f<=60000000: raise ValueError('Frequenz prüfen')
                 self.sock.sendall(('FA%011d;'%f).encode())
             if 'md' in d:
                 m=int(d['md'])
-                if m not in (1,2,3,4,5,6,7,9): raise ValueError('Mode prüfen')
-                self.sock.sendall(('MD%d;'%m).encode())
+                cmd='ZZMD%02d;'%NATIVE.index(m) if self.native else 'MD%d;'%m
+                self.sock.sendall(cmd.encode())
         if d.get('write') is True:
             cmds=[]
             for name,(key,lo,hi,fmt) in fields.items():
@@ -161,7 +170,13 @@ class Radio:
                 if name=='rf':value=((value+12)*99+30)//60
                 cmds.append(key+fmt%value+';')
             if cmds:self.sock.sendall(''.join(cmds).encode())
-        result=dict(fa=self.query('FA',11),fb=self.query('FB',11),md=self.query('MD',1),tx=self.query('IF',None))
+        raw=self.query('ZZMD',None) if self.native else None
+        if raw is None:
+            self.native=False
+            mode=self.query('MD',1)
+        else:
+            mode=NATIVE[raw] if 0<=raw<len(NATIVE) else -1
+        result=dict(fa=self.query('FA',11),md=mode,native=self.native,tx=self.query('IF',None))
         for name,(key,lo,hi,fmt) in fields.items():
             if name in self.skip:continue
             value=self.query(key,None)
@@ -178,6 +193,12 @@ class Radio:
                 result['bandwidth']=high-low
                 result['filterLow']=low
                 result['filterHigh']=high
+        if 'ZZSM0' not in self.skip:
+            level=self.query('ZZSM0',None)
+            if level is None or not 0<=level<=260:
+                self.skip.add('ZZSM0')
+            elif result['tx']!=1:
+                result['dbm']=level/2-140
         self.heartbeat()
         result.update(streamNotice=self.notice,destination=self.destination,udp=self.options['udp'])
         return result
@@ -186,7 +207,7 @@ bank_file=Path.home()/'SAUBerry9-Memory.json'
 def memory(d):
     bank=json.loads(bank_file.read_text()) if bank_file.exists() else [None]*4
     def valid(v):
-        return isinstance(v,list) and len(v)==2 and type(v[0]) is int and 100000<=v[0]<=60000000 and v[1] in (1,2,3,4,5,6,7,9)
+        return isinstance(v,list) and len(v)==2 and type(v[0]) is int and 100000<=v[0]<=60000000 and type(v[1]) is int and v[1] in NATIVE
     if not isinstance(bank,list) or len(bank)!=4 or not all(v is None or valid(v) for v in bank):
         raise ValueError('Speicherdatei prüfen')
     if d:
@@ -240,7 +261,13 @@ def config(d):
     if not -200<=low<high<=55 or speed not in (2,5,10,15,30) or zoom not in (1,2,4,8):
         raise ValueError('Wasserfall-Pegel, Geschwindigkeit oder Zoom prüfen')
     path=interface_path(d.get('interfacePath',''))
-    out=dict(**waterfall(d),ip=ip,port=port,stepHz=hz,expanded=d.get('expanded') is True,
+    choices=['CW','LSB','USB','FT8','FT4','RTTY','DIGI','UNKNOWN']
+    selected=d.get('dxModes',choices)
+    if not isinstance(selected,list): selected=choices
+    out=dict(**waterfall(d),dxModes=[m for m in choices if m in selected],
+             dxBand=d.get('dxBand') is True, dxCurrent=d.get('dxCurrent') is True,
+             dxFollow=d.get('dxFollow') is True,analog=d.get('analog') is True,peak=d.get('peak') is True,
+             palette=d.get('palette') if d.get('palette') in ('classic','ice','fire','gray') else 'classic',ip=ip,port=port,stepHz=hz,expanded=d.get('expanded') is True,
              autoLevel=d.get('autoLevel',True) is True,minDb=low,maxDb=high,
              wfSpeed=speed,zoom=zoom,autoCenter=d.get('autoCenter',True) is True,
              controlEnabled=d.get('controlEnabled',False) is True,
@@ -406,12 +433,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path!='/'  or self.headers.get('Host')!=host: return self.send_error(404)
         self.reply(Path(__file__).with_name('SAUBerry9.html').read_bytes(),'text/html; charset=utf-8')
     def do_POST(self):
-        if self.path not in ('/cat','/memory','/config','/interface') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
+        if self.path not in ('/cat','/memory','/config','/interface','/dx') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
             return self.send_error(403)
         try:
             n=int(self.headers['Content-Length'])
             if not 1<=n<=(8192 if self.path=='/config' else 512): raise ValueError('Anfrage prüfen')
-            result={'/memory':memory,'/config':config,'/cat':radio.call,'/interface':interface_action}[self.path](json.loads(self.rfile.read(n)))
+            result={'/dx':cluster.action,'/memory':memory,'/config':config,'/cat':radio.call,'/interface':interface_action}[self.path](json.loads(self.rfile.read(n)))
         except Exception as exc:
             if self.path=='/cat':radio.close()
             result={'error':str(exc)}
@@ -423,7 +450,7 @@ if __name__=='__main__':
     lock=threading.Lock()
     class Local(Handler):
         def do_POST(self):
-            if self.path=='/interface':
+            if self.path in ('/interface','/dx'):
                 return super().do_POST()
             with lock: super().do_POST()
     server=ThreadingHTTPServer(('127.0.0.1',0),Local)
@@ -438,6 +465,7 @@ if __name__=='__main__':
     except KeyboardInterrupt:
         pass
     finally:
+        cluster.close()
         lifecycle.stop.set()
         server.server_close()
         with lock:

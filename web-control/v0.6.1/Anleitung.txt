@@ -1,4 +1,47 @@
-SAUBerry9 Web Control v0.5.8 für Windows
+SAUBerry9 Web Control v0.6.1 für Windows
+
+Die alte Web-Control-Brücke schließen, ZIP in einen neuen Ordner entpacken
+und Start.cmd öffnen. Für piHPSDR mit ZZMD ist kein neuer Pi-Patch nötig.
+
+MODE +/− und Anzeige folgen der piHPSDR-Reihenfolge
+LSB, USB, DSB, CWL, CWU, FMN, AM, DIGU, SPEC, DIGL, SAM, DRM.
+Die Speicher M1–M4 verwenden weiterhin die alten Kennungen für vorhandene
+Modi. Früher als LSB oder AM gespeicherte Sondermodi bitte neu speichern.
+Bei abgelehntem ZZMD nutzt die Brücke MD. LSB/… und AM/SAM sind dann
+mehrdeutig und der Speicherknopf ist bei diesen Anzeigen deaktiviert.
+Bei einer ausbleibenden CAT-Antwort kann die Verbindung abbrechen.
+
+DX-Cluster
+Die farbigen Häkchen filtern Spotliste und Spektrum gemeinsam. Im Menü
+kannst du zusätzlich nur das aktuelle Band oder die aktuelle Betriebsart
+anzeigen. Beide Filter setzen CAT-Empfang voraus. CW umfasst CWL und CWU.
+DIGL und DIGU fassen FT8, FT4, RTTY und DIGI zusammen, da das Funkgerät
+die externe Decodersoftware nicht kennt. Das Bandraster orientiert sich
+an Region 1. Es stellt keine Aussage über Sendeberechtigungen dar.
+
+Der Kommentar hat Vorrang. ~ markiert eine Schätzung anhand typischer
+Frequenzbereiche oder der SSB-Seitenbandkonvention. ? steht für unbekannt.
+Mit „Betriebsart beim Spot-Klick übernehmen“ wird auch eine geschätzte
+Betriebsart übernommen. CW bleibt bei CWL, wenn es aktiv ist, sonst CWU.
+Digitale Spots wählen DIGU. Unbekannte Spots ändern nur die Frequenz.
+Voraussetzung für die Abstimmung sind Steuerfreigabe und ein offener VFO.
+Die Übernahme ist anfangs ausgeschaltet. Die Häkchen werden automatisch
+in SAUBerry9-Config.json gespeichert. Server und Login bleiben separat.
+
+Bisherige Hinweise
+
+Bei bestehender v0.5.9 die alte Brücke schließen und das neue Paket
+in einen eigenen Ordner entpacken. Keine Änderung am Pi erforderlich.
+Die vorhandene Konfiguration wird übernommen.
+
+Im verbundenen Betrieb oben rechts auf das S-Meter klicken, um zwischen
+digitaler Balkenanzeige und analogem Zeiger zu wechseln. Die Ansicht
+bleibt auch nach einem Neustart erhalten. Dazu darf Steuerung aus bleiben.
+Beide Ansichten zeigen S-Wert und dBm. Ohne RX-Messwert erscheinen Striche.
+VFO B entfällt. RIT steht neben AF, RF und AGC. Die bisherige untere
+Statuszeile gibt mehr Platz für das Spektrum frei.
+
+Start
 ZIP vollständig entpacken. Python 3.10 oder neuer und Edge oder Chrome verwenden.
 Start.cmd per Einfacher Klick starten. Keine weiteren Python-Pakete nötig.
 Falls der Browser nicht öffnet, die angezeigte lokale Adresse kopieren.
@@ -13,16 +56,49 @@ Bei Verbindungsverlust wird alle ca. fünf Sekunden erneut verbunden. Trennen be
 Die Beispiel-IP ist ein Platzhalter. Nur im vertrauenswürdigen LAN nutzen.
 Keine Portweiterleitung ins Internet einrichten.
 
-Zuerst am Gerät drehen und die Anzeige vergleichen. FA, FB und MD werden
+Zuerst am Gerät drehen und die Anzeige vergleichen. FA und ZZMD werden
 etwa alle 350 ms abgefragt. Für Änderungen Steuerung aktivieren.
 VFO A per Mausrad oder Ziehen bedienen. BAND setzt VFO A auf eine
 vordefinierte Frequenz. MODE ändert die Betriebsart. STEP und LOCK
-gelten nur im Browser. VFO B wird nur gelesen. Keine PTT- oder TX-Befehle.
+gelten nur im Browser. Keine PTT- oder TX-Befehle.
 Im CAT-Betrieb sind nicht angebundene Funktionen deaktiviert.
 Bei Trennung erscheint Offline; Frequenz, Spektrum und Wasserfall zeigen keine künstlichen Daten.
 Zum Beenden den letzten Web-Control-Tab schließen. Nach kurzer Wartezeit
 werden die Brücke und davon gestartete Audio-Programme beendet.
 Die HTML-Datei nicht direkt öffnen, sondern Start.cmd verwenden.
+
+Neu in v0.5.9 · DX-Cluster und Empfangsanzeige
+
+1. DX-Cluster aufklappen. Hostname oder IPv4 ohne „telnet://“ eintragen.
+   Den Telnet-Port des Betreibers verwenden. 7300 ist nur ein Vorschlag.
+   Rufzeichen eintragen, z. B. OE9SAU. Für einen lokalen Datenfeed ohne Login
+   das Feld leer lassen. Spot-Alter zwischen 1 und 60 Minuten wählen.
+2. Speichern sichert die Werte in %USERPROFILE%\SAUBerry9-DX.json.
+   Verbinden speichert ebenfalls und öffnet die Verbindung. Beim Neustart
+   bleibt der Cluster getrennt. Das Rufzeichen wird beim Verbinden einmal
+   im Klartext gesendet. Nur vertrauenswürdige Server verwenden. Kein
+   Passwort, kein TLS, keine Chat- oder Spot-Sendefunktion. Unterstützt
+   werden Textzeilen wie „DX de OE9AAA: 14060.0 K1ABC CW“. Bei einem
+   Serverabbruch erneut Verbinden wählen. Trennen löscht die Spotliste.
+3. Das Menü zeigt bis zu 40 aktuelle Einträge. Das Alter zählt ab Empfang.
+   Bei laufendem RX1-Spektrum stehen Rufzeichen über der Spot-Frequenz.
+   Für dicht liegende Signale gibt es drei Zeilen. Passt ein Name nicht
+   mehr, bleibt die Liste verfügbar. Der Zoom bestimmt den sichtbaren Bereich.
+4. Zum Abstimmen CAT verbinden, Steuerung aktivieren und LOCK lösen.
+   Klick auf Rufzeichen oder Listeneintrag setzt VFO A genau auf die
+   gemeldete Frequenz. Die Betriebsart bleibt bei deaktivierter Übernahme gleich. Keine PTT.
+   Klick auf die große Frequenz öffnet die Direkteingabe. Beispiel
+   14,060 MHz oder 14060 kHz. Zulässig sind 100 kHz bis 60 MHz.
+5. Unter Wasserfall „Peak Hold“ aktivieren. Rosa zeigt Maxima seit
+   Aktivierung, Löschen oder Wechsel des Empfangsbereichs. Farben
+   Klassisch, Eis, Feuer und Graustufen. Die Auswahl wird gespeichert.
+6. Das RX1-S-Meter nutzt ZZSM0 mit 0,5 dB Auflösung. S9 entspricht
+   −73 dBm und eine S-Stufe 6 dB. Bei TX oder fehlender Messwertantwort
+   erscheint ein Strich. Anzeige hängt von der Kalibrierung des Pi ab.
+
+Für ein bereits funktionierendes v0.5.8-Spektrum ist kein neuer Pi-Patch
+nötig. Der beiliegende ältere Pi-Patch erzeugt SB9W. Ein vorhandener
+SB9X-Sender soll unverändert bleiben. Die Brücke unterstützt beide Formate.
 
 Regler im CAT-Betrieb
 Mausrad oder senkrecht ziehen. Einfacher Klick entspricht dem Druck auf den Regler.
@@ -90,8 +166,7 @@ Nach erfolgreichem Build die neue Binärdatei aus der Testkopie mit den
 gewohnten Parametern starten. Keine zweite Instanz starten. RX1-Panadapter
 sichtbar lassen und CAT TCP einschalten. Spektrum-Test.cmd vorher schließen.
 Im Menü SAUBerry9 Einstellungen Verbinden klicken. Steuerung darf ausgeschaltet bleiben.
-Die Zeile „Wasserfall“ zeigt das Ziel. Das Display zeigt die
-empfangenen Bilder pro Sekunde und die Spektrumbreite. 1–30 Bilder/s
+Die Zeile „Wasserfall“ zeigt das Ziel. Die einstellbaren 1–30 Bilder/s
 sind Obergrenzen. Die Pi-Anzeige und die Netzverbindung begrenzen die Rate.
 Nach 1,2 Sekunden ohne Pakete verschwindet das alte Bild.
 
@@ -182,7 +257,7 @@ Vor dem Überschreiben erscheint eine Rückfrage. LOCK blockiert den Abruf.
 Im CAT-Betrieb erfordert der Abruf die Freigabe Steuerung.
 Die lokale Windows-Datei liegt unter %USERPROFILE%\SAUBerry9-Memory.json.
 Die Speicherplätze werden nur bei einer echten CAT-Verbindung benutzt.
-DIGL, DIGU und CWR lassen sich nur im CAT-Betrieb abrufen.
+Für den Abruf von DSB, SPEC, SAM und DRM ist ZZMD erforderlich.
 Die Speicher bleiben unabhängig von den internen piHPSDR-Speichern.
 
 Die rechten DSP-Tasten steuern im CAT-Betrieb RX1. NB und NR wechseln zwischen Aus,

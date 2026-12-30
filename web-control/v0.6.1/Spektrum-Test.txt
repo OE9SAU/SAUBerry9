@@ -1,4 +1,4 @@
-SAUBerry9 Web Control v0.4 – UDP-Test ohne Audio, CAT oder HF
+SAUBerry9 Web Control v0.6.0 – UDP-Test ohne Audio, CAT oder HF
 
 1. Windows lokal
 ZIP vollständig entpacken. Python 3.10 oder neuer verwenden.
@@ -19,4 +19,4 @@ Pi-IP freigeben. Nicht gleichzeitig Testdaten und echte Spektraldaten senden.
 Bei Erfolg erscheint dasselbe Testmuster. Auf dem Pi mit Strg+C beenden.
 
 3. Für echte RX1-Daten den Test schließen und Start.cmd verwenden.
-Der v0.4-Patch benötigt eine aktive CAT-Verbindung. Siehe Anleitung.txt.
+Der v0.6.0-Patch benötigt eine aktive CAT-Verbindung. Siehe Anleitung.txt.

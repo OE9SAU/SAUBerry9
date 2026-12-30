@@ -1,4 +1,4 @@
-# SAUBerry9 – Web-Control v0.5.5
+# SAUBerry9 – Web-Control v0.6.1
 
 **Browser-based remote control for Radioberry and piHPSDR**
 

@@ -1,4 +1,4 @@
-"""SAUBerry9 v0.4. UDP test without CAT or radio commands."""
+"""SAUBerry9 v0.6.0. UDP test without CAT or radio commands."""
 import sys, ipaddress, time, socket, struct, random, math, threading, webbrowser
 from pathlib import Path
 
@@ -29,14 +29,19 @@ def run(ip):
     if loop:threading.Thread(target=send,args=(ip,),daemon=True).start()
     html=Path(__file__).with_name('SAUBerry9.html').read_text(encoding='utf-8')
     js=html[html.index('const historyCanvas='):html.index('function catDisplay()')]
-    js=js.replace('frame=x;', 'frames++;frame=x;')
+    js=js[:js.index('zoom.onchange=')]+js[js.index('setInterval(async()=>',js.index('function levelRange()')):]
+    js=html[html.index('function waterColor('):html.index("$('peak').onchange")]+js
+    js=js.replace('frame=x;',  'frames++;frame=x;')
     title='Lokaler Test · künstliche Signale' if loop else 'Netzwerktest · Quelle '+ip
     page="""<!doctype html><html lang="de"><meta charset="utf-8"><title>SAUBerry9 UDP-Test</title>
 <style>body{background:#0b1420;color:#e8f1fe;font:16px system-ui;margin:6vh auto;width:min(94vw,1150px)}canvas{width:100%;border:1px solid #48596d;border-radius:10px}p{color:#abc0d6}h2{color:#72ebca}</style>
-<h1>SAUBerry9 · Spektrumtest v0.4</h1><p>"""+title+""" · UDP 19091 · Ohne CAT und Audio</p>
+<h1>SAUBerry9 · Spektrumtest v0.6.0</h1><p>"""+title+""" · UDP 19091 · Ohne CAT und Audio</p>
 <h2 id="info">Warte auf Daten …</h2><canvas width="1748" height="800"></canvas>
 <p>Skala in kHz · 768 Messpunkte · 780 Byte pro Paket</p>
 <script>let live=true,reading=false,udpError='',frame=null,last=0,frames=0,f=14060000
+const e=null,rx={udp:19091},session=1,ready=true,peaks=null
+const testControls={zoom:{value:1},autoCenter:{checked:true},autoLevel:{checked:true},wfSpeed:{value:15},peak:{checked:false}}
+const $=id=>testControls[id]||{},drawSpots=()=>{}
 const clamp=(v,m)=>Math.max(0,Math.min(v,m))
 """+js+"""
 const c=document.querySelector('canvas').getContext('2d')
