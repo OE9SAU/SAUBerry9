@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import struct,time
 from dxcluster import Cluster
 cluster=Cluster()
+rbn=Cluster(rbn=True)
 
 def waterfall(d):
     auto=d.get('automatic',True) is True
@@ -266,7 +267,7 @@ def config(d):
     if not isinstance(selected,list): selected=choices
     out=dict(**waterfall(d),dxModes=[m for m in choices if m in selected],
              dxBand=d.get('dxBand') is True, dxCurrent=d.get('dxCurrent') is True,
-             dxFollow=d.get('dxFollow') is True,analog=d.get('analog') is True,peak=d.get('peak') is True,
+             rbnFollow=d.get('rbnFollow') is True,dxFollow=d.get('dxFollow') is True,analog=d.get('analog') is True,peak=d.get('peak') is True,
              palette=d.get('palette') if d.get('palette') in ('classic','ice','fire','gray') else 'classic',ip=ip,port=port,stepHz=hz,expanded=d.get('expanded') is True,
              autoLevel=d.get('autoLevel',True) is True,minDb=low,maxDb=high,
              wfSpeed=speed,zoom=zoom,autoCenter=d.get('autoCenter',True) is True,
@@ -433,12 +434,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path!='/'  or self.headers.get('Host')!=host: return self.send_error(404)
         self.reply(Path(__file__).with_name('SAUBerry9.html').read_bytes(),'text/html; charset=utf-8')
     def do_POST(self):
-        if self.path not in ('/cat','/memory','/config','/interface','/dx') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
+        if self.path not in ('/cat','/memory','/config','/interface','/dx','/rbn') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
             return self.send_error(403)
         try:
             n=int(self.headers['Content-Length'])
-            if not 1<=n<=(8192 if self.path=='/config' else 512): raise ValueError('Anfrage prüfen')
-            result={'/dx':cluster.action,'/memory':memory,'/config':config,'/cat':radio.call,'/interface':interface_action}[self.path](json.loads(self.rfile.read(n)))
+            if not 1<=n<=(8192 if self.path in ('/config','/rbn') else 512): raise ValueError('Anfrage prüfen')
+            result={'/rbn':rbn.action,'/dx':cluster.action,'/memory':memory,'/config':config,'/cat':radio.call,'/interface':interface_action}[self.path](json.loads(self.rfile.read(n)))
         except Exception as exc:
             if self.path=='/cat':radio.close()
             result={'error':str(exc)}
@@ -450,12 +451,14 @@ if __name__=='__main__':
     lock=threading.Lock()
     class Local(Handler):
         def do_POST(self):
-            if self.path in ('/interface','/dx'):
+            if self.path in ('/interface','/dx','/rbn'):
                 return super().do_POST()
             with lock: super().do_POST()
     server=ThreadingHTTPServer(('127.0.0.1',0),Local)
     host='127.0.0.1:'+str(server.server_port)
     print('http://'+host,flush=True)
+    cluster.startup()
+    rbn.startup()
     auto_interface()
     webbrowser.open('http://'+host)
     watcher=threading.Thread(target=lifecycle.monitor,args=(server,),daemon=True)
@@ -466,6 +469,7 @@ if __name__=='__main__':
         pass
     finally:
         cluster.close()
+        rbn.close()
         lifecycle.stop.set()
         server.server_close()
         with lock:

@@ -1,4 +1,4 @@
-<!doctype html><html lang=de><meta charset=utf-8><title>SAUBerry9 Web Control v0.6.10</title>
+<!doctype html><html lang=de><meta charset=utf-8><title>SAUBerry9 Web Control v0.7.0</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#263343,#0a1018 80%);min-height:100vh;color:#dfeafa;font:15px system-ui;display:block;padding:8px 0}main{width:calc(100% - 32px);min-width:740px;margin:0 auto}header,footer{display:flex;align-items:center;gap:14px;padding:18px 0;flex-wrap:wrap}strong{font-size:21px}span{color:#8edfc3}small{margin-right:auto;color:#acbdcf}button{cursor:pointer;background:#202e40;color:white;border:1px solid #43566b;border-radius:6px;padding:9px 14px}button:hover,button:focus-visible{outline:2px solid #4bdcff}
 #box{overflow:hidden;position:relative;margin:0 auto;box-shadow:0 16px 40px #0008;border-radius:8px}#panel{position:absolute;width:900px;height:395px;background:#000;transform-origin:0 0;user-select:none}#panel>*{position:absolute}canvas{left:155px;top:59px;width:437px;height:252px;cursor:crosshair}.dial,.key{translate:-50% -50%;transform-origin:center;border-radius:50%;padding:0;border:1px solid #080a0c;background:radial-gradient(circle at 38% 25%,#67707a,#32373f 60%,#11151a 70%);box-shadow:0 2px 3px #000,inset 0 1px 1px #fff8}.key.on{background:#52eac4;box-shadow:0 0 7px #23ffbf}.dial{touch-action:none;cursor:ns-resize;background:radial-gradient(circle,#191d22 0%,#393e45 60%,#0d1014 61%,#565c63 64%,transparent 65%),repeating-conic-gradient(#101318 0deg 3deg,#41464b 3deg 5deg)}.dial:after{content:'';position:absolute;top:8%;left:47%;width:6%;height:20%;background:white;border-radius:4px}.big:after{width:20%;height:20%;left:40%;top:14%;border-radius:100%;background:#21252a;box-shadow:inset 1px 3px 6px black,0 1px 1px #fff6}#extra{width:100%;height:auto;position:static;margin:8px auto 0}#extra:not([hidden]){display:block}#extra[hidden]{display:none}footer{color:#b1c1d2;font-size:14px}output{color:#74e9cf;margin-right:auto}header #msg{font-size:13px;overflow-wrap:anywhere}
@@ -140,7 +140,10 @@ dialog::backdrop{background:#010710ab}#hzError{color:#ffc585}
 #rbnMenu th,#rbnMenu td{padding:.52em .22em;border-bottom:1px solid #334759}
 #rbnMenu th{color:#a7bdcd}#rbnMenu :is(td,th):first-child{text-align:left}
 #rbnTitle{color:#77f2c6;font-weight:bold}
-#rbnCount{color:#77f2c6}
+#rbnMenu .menuBody button.rbnLink{display:block;width:100%;padding:0;border:0;background:transparent;color:#94d4ff;text-align:right;font:inherit;overflow:hidden;text-overflow:ellipsis}
+#rbnMenu button.rbnLink:hover{text-decoration:underline}
+#rbnMenu .rbnTop{display:flex;align-items:center;justify-content:space-between}
+#rbnMenu #rbnFollow{width:1.1em}
 
 #viewMenus :is(#dxMenu,#rbnMenu) summary{width:10em}
 :is(#dxMenu,#rbnMenu) .menuBody{
@@ -182,7 +185,7 @@ dialog::backdrop{background:#010710ab}#hzError{color:#ffc585}
 #rbnFeed table{font-size:clamp(9px,2.4vw,11px)}
 #rbnMenu #rbnFeed :is(td,th){padding:0}
 #geoNote:empty{display:none}#geoNote{color:#ffd48a}#rbnMenu .menuBody{gap:4px}</style>
-<main><header><div id="headerInfo"><strong>SAUBerry9 Web Control v0.6.10</strong><span>● Offline</span><output id="msg" aria-live="polite">Keine CAT-Verbindung</output></div><nav id="viewMenus">
+<main><header><div id="headerInfo"><strong>SAUBerry9 Web Control v0.7.0</strong><span>● Offline</span><output id="msg" aria-live="polite">Keine CAT-Verbindung</output></div><nav id="viewMenus">
 <details id="settingsMenu" class="viewMenu"><summary>SAUBerry9 Einstellungen</summary><div class="menuBody">
 <label>Pi-IP <input id="ip" placeholder="192.168.1.42" size="14"></label>
 <label>CAT-Port <input id="port" value="19090" size="5"></label>
@@ -221,8 +224,8 @@ dialog::backdrop{background:#010710ab}#hzError{color:#ffc585}
 <small>~ geschätzt · ? unbekannt · Änderungen werden gespeichert</small></div>
 <output id="dxInfo">Getrennt</output><div id="dxList"></div>
 </div></details>
-<details class="viewMenu" id="rbnMenu"><summary><i id="rbnDot"></i> RBN <span id="rbnCount">–</span></summary>
-<div class="menuBody"><b id="rbnTitle">Wer hört mich?</b>
+<details class="viewMenu" id="rbnMenu"><summary><i id="rbnDot"></i> RBN</summary>
+<div class="menuBody"><div class="rbnTop"><b id="rbnTitle">Wer hört mich?</b><label title="Betriebsart beim Klick auf CALL übernehmen"><input id="rbnFollow" type="checkbox"> Mode übernehmen</label></div>
 <button id="rbnSettings">▾ Verbindung und Locator</button><div id="rbnConfig">
 <label>Telnet-Server <input id="rbnServer" placeholder="Hostname oder IPv4" maxlength="252"></label>
 <label>Port <input id="rbnPort" type="number" min="1" max="65535" value="7000"></label>
@@ -240,7 +243,7 @@ dialog::backdrop{background:#010710ab}#hzError{color:#ffc585}
 <div class="settingsActions" id="rbnTools"><label style="display:flex;align-items:center;gap:4px">Mode <select id="rbnMode" style="background:#1f3043;color:#edf5ff;border:1px solid #45596c;border-radius:4px;padding:4px;width:70px"><option value="">Alle</option><option>CW</option><option>RTTY</option><option>FT8</option><option>FT4</option></select></label><button id="rbnOnly">Filter</button><button id="rbnAll">Alle Spots</button></div>
 <output id="rbnNote"></output><small role="status" id="geoNote"></small><div id="rbnResults"></div>
 <b id="rbnCaption"></b><div id="rbnFeed"></div>
-<small>km und Azimut · Sender → Skimmer · – unbekannt</small>
+<small>CALL → QRG · Skimmer → Filter · km/Az° vom Sender</small>
 </div></details>
 <details id="interfaceMenu" class="viewMenu"><summary>Audio-Einstellungen</summary>
 <div class="menuBody">
@@ -560,7 +563,7 @@ function pushRx(i){
 }
 let spots=[], dxActive=false, dxBusy=false, dxLoaded=false, peaks=null
 const colors={CW:'#78f5a8',LSB:'#ffb56a',USB:'#75caff',FT8:'#c1a0ff',FT4:'#ff9dcb',RTTY:'#ffe478',DIGI:'#56e5e3',UNKNOWN:'#edf2fa'}
-const filters=['dxBand','dxCurrent','dxFollow']
+const filters=['dxBand','dxCurrent','dxFollow','rbnFollow']
 const modeInputs=Object.keys(colors).map(mode=>{
  const label=document.createElement('label'),input=document.createElement('input')
  input.type='checkbox';input.value=mode;input.checked=true
@@ -631,7 +634,17 @@ function rbnTable(id,rows,feed){
   const cells=[r.utc?r.utc.slice(0,2)+':'+r.utc.slice(2):'–',r.station,(r.hz/1000).toFixed(1),r.mode,r.snr==null?'–':(r.snr>0?'+':'')+r.snr,rbnKm(r.txGrid,r.rxGrid),bearing(r.txGrid,r.rxGrid)]
   if(feed)cells.splice(1,0,r.call)
   for(const v of cells)row.insertCell().textContent=v
-  if(feed){row.onclick=()=>{$('rbnWatch').value=r.call;$('rbnApply').click()};row.tabIndex=0;row.onkeydown=e=>{if(e.key==='Enter')row.click()}}
+  function link(index,title,action){
+   const cell=row.cells[index],button=document.createElement('button')
+   button.className='rbnLink';button.textContent=cell.textContent
+   button.title=title;button.setAttribute('aria-label',title);button.onclick=action
+   cell.replaceChildren(button)
+  }
+  if(feed)link(1,r.call+' · '+r.hz+' Hz einstellen',()=>spotTune(r.hz,r.mode,'rbn'))
+  link(feed?2:1,r.station+' als Filter CALL',()=>{
+   $('rbnWatch').value=r.station
+   $('rbnApply').click()
+  })
  }
  const top=box.scrollTop;box.replaceChildren(table);box.scrollTop=top
 }
@@ -640,7 +653,7 @@ function renderRBN(x){
  $('geoNote').textContent=x.locationNote||''
  if(!x.active)rbnAll=false
  $('rbnSettings').textContent=($('rbnConfig').hidden?'▸ ':'▾ ')+(x.settings.server?x.settings.server+':'+x.settings.port+' · '+x.settings.call:'Verbindung und Locator')
- $('rbnCount').textContent=x.active?x.reports.length:'–'
+
  $('rbnNote').textContent=x.status+(x.active?' · '+x.total.toLocaleString('de-DE')+' Spots gesamt'+(rbnAll?'':' · '+call+' · '+x.reports.length+' Skimmer'):'')
  $('rbnTools').hidden=$('rbnResults').hidden=$('rbnCaption').hidden=$('rbnFeed').hidden=!x.active
  $('rbnOnly').setAttribute('aria-pressed',!rbnAll)
@@ -681,7 +694,7 @@ async function rbnRequest(op='status'){
  }catch(err){
   $('rbnAuto').checked=$('rbnAuto').defaultChecked
 
-  $('rbnNote').textContent=err.message;$('rbnCount').textContent='–'
+  $('rbnNote').textContent=err.message
  }finally{$('rbnAuto').disabled=rbnActive||!rbnLoaded;rbnBusy=false;if(rbnLoaded&&args.mode!==$('rbnMode').value)rbnRequest('mode')}
 }
 $('rbnMode').onchange=()=>{
@@ -735,14 +748,14 @@ $('dxSave').onclick=()=>dxRequest('save')
 $('dxConnect').onclick=()=>dxRequest(dxActive?'stop':'start')
 dxRequest()
 setInterval(()=>{if(dxActive||!dxLoaded)dxRequest()},2000)
-function spotTune(hz,mode){
+function spotTune(hz,mode,source='dx'){
  if(!live||!write.checked||lock){msg.value=lock?'VFO gesperrt':'CAT-Steuerung erforderlich';return}
  tune(hz)
- if(mode&&$('dxFollow').checked){
+ if(mode&&$(source+'Follow').checked){
   const next={CW:md===7?7:3,LSB:1,USB:2,FT8:9,FT4:9,RTTY:9,DIGI:9}[mode]
   if(next)md=pending.md=next
  }
- $('dxMenu').open=false
+ $(source+'Menu').open=false
 }
 function drawSpots(c,view){
  const boxes=[],scaleX=c.canvas===e ? .55 : 1

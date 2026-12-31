@@ -8,7 +8,7 @@ GRID=r'[A-R]{2}[0-9]{2}(?:[A-X]{2})?'
 CALL=r'[A-Z0-9]{3,18}'
 
 def download(url):
-    with urlopen(Request(url,headers={'User-Agent':'SAUBerry9/0.6.10'}),timeout=8) as response:
+    with urlopen(Request(url,headers={'User-Agent':'SAUBerry9/0.7.0'}),timeout=8) as response:
         return response.read(4000000).decode('utf8','replace')
 
 def nodes(html):

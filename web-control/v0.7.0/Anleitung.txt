@@ -1,4 +1,91 @@
-SAUBerry9 Web Control v0.6.1 für Windows
+SAUBerry9 Web Control v0.7.0 für Windows
+
+DX-Cluster und Reverse Beacon Network verwenden unabhängige Telnet-Verbindungen.
+Alte Version schließen, ZIP in einen neuen Ordner entpacken und Start.cmd öffnen.
+Die bisherige DX-Adresse bleibt gespeichert. Die RBN-Adresse ist anfangs leer.
+Für ein Upgrade von der ersten RBN-Testversion bitte das beobachtete Rufzeichen
+einmal im neuen Menü eingeben.
+
+Neu in v0.7.0
+In „Letzte 5 Spots“ und „Alle Spots“ stellt ein Klick auf CALL den VFO A
+auf die gemeldete Frequenz. CAT-Steuerung muss aktiv und der VFO entsperrt sein.
+„Mode übernehmen“ ist für RBN separat wählbar und standardmäßig aus.
+Ein Klick auf den Skimmer setzt dessen Rufzeichen als Filter CALL.
+Der RBN-Menüpunkt zeigt nur noch den Statuspunkt und RBN.
+Die Zähler im geöffneten Menü bleiben erhalten.
+
+Standortabfrage
+HamQTH erkennt auch Locator-Felder ohne das Wort „Locator“.
+Alte leere Cache-Einträge werden bei Bedarf neu abgefragt.
+Die RBN-Statuszeile unterscheidet fehlende Standorte von Verbindungsfehlern.
+Die Kontrollkästchen in Audio, DX und RBN sind einheitlich blau.
+
+Verbindungseinstellungen
+DX und RBN getrennt konfigurieren. Bei aktiver Verbindung zuerst trennen.
+Das Kontrollkästchen „Beim Start verbinden“ speichert beim Anklicken die
+Verbindungseinstellungen des jeweiligen Menüs. Ein gesetzter Haken startet beim nächsten Start der Brücke einen Verbindungsversuch und
+sendet das hinterlegte Login im Klartext. Vorgabe ist aus. Trennen beendet
+nur die laufende Sitzung. Für DX und RBN die Serverzeile zum Bearbeiten aufklappen.
+
+Mode gilt für Filter, Letzte 5 und Alle Spots. Alle zeigt jede empfangene
+Betriebsart. CW, RTTY, FT8 und FT4 filtern lokal, ohne den Server zu wechseln.
+Die Auswahl bleibt in SAUBerry9-RBN.json gespeichert. Der Gesamtzähler bleibt ungefiltert.
+Die Distanz wird direkt in km berechnet (Erdradius 6371 km).
+
+Filter CALL per Enter, Übernehmen oder Klick auf den Skimmer wechseln.
+Die letzten 2000 Meldungen werden beim Wechsel innerhalb des Spot-Alters
+erneut ausgewertet. Filter zeigt die neueste Meldung je Skimmer, fünf direkt
+und weitere beim Scrollen. Die letzten fünf ungefilterten Spots bleiben
+darunter sichtbar. Alle Spots zeigt bis zu 100 Meldungen, neueste zuerst.
+
+RBN-Standorte und Azimut
+Eigener Locator gilt für das Login-Rufzeichen (4 oder 6 Stellen).
+Online-Standorte ist standardmäßig aktiv. Bei aktiver RBN-Verbindung
+lädt die Brücke die Skimmerliste von www.reversebeacon.net/nodes/ und
+fragt das Filter-CALL (leer = Login) über www.hamqth.com ab, sofern kein
+manueller Locator vorliegt. Ein Klick auf einen Skimmer wechselt das Filter-CALL.
+Rufzeichen mit Schrägstrich werden nicht automatisch abgefragt.
+Die öffentlichen Webseiten können unvollständig sein oder ihr Format ändern.
+Bei geöffneter Ansicht „Alle Spots“ werden auch die gelisteten Sender
+nacheinander bei HamQTH abgefragt, neueste zuerst. Bei vielen neuen Spots
+kann die Anzeige unvollständig bleiben. Ohne beide Locatoren bleibt ein Strich.
+Die Ansicht „Letzte 5“ verwendet bereits bekannte Standorte. Frühere manuelle Einträge bleiben
+erhalten. Eigener Locator hat Vorrang. Online-Standorte auf Nein schaltet
+weitere Abfragen aus. Zum Ändern zuerst trennen und danach speichern.
+Cache im Benutzerverzeichnis: SAUBerry9-Standorte.json. Skimmer werden
+nach einem Tag aktualisiert, gefundene Profile nach sieben Tagen.
+Zum Löschen die Brücke beenden und diese Cache-Datei entfernen.
+km und Az° gelten vom Sender zum Skimmer (Nord 0°, Ost 90°).
+Grundlage sind die Locator-Feldmitten. Unbekannte Werte erscheinen als –.
+Nach dem Verbinden klappt die Konfiguration ein. Zum Trennen oben auf
+die Serveradresse klicken und Trennen wählen.
+Die Webseite des RBN wird nicht nach früheren Meldungen durchsucht.
+
+1. Im DX-Cluster wie bisher deinen normalen Server eintragen und verbinden.
+2. Unter RBN einen separaten Telnet-Server mit Skimmer-Spots und dessen Port
+   eintragen. Das geht auch ohne laufenden DX-Cluster oder CAT.
+3. Login-Rufzeichen nach Vorgabe des Servers eintragen. Unter Filter CALL z. B.
+   OE9SAU oder OE9SAU/P eingeben. Leer übernimmt das Login. Gesucht wird
+   das genaue gemeldete Rufzeichen. Nur das Login wird unverschlüsselt gesendet.
+4. Spot-Alter (1–60 Minuten) einstellen, Speichern oder direkt Verbinden.
+   Bei „Nein“ startet RBN manuell. Trennen löscht die
+   laufende RBN-Liste. Die Einstellungen bleiben in SAUBerry9-RBN.json
+   im Benutzerverzeichnis erhalten. DX nutzt separat SAUBerry9-DX.json.
+
+Der RBN-Betreiber empfiehlt Endnutzern DX-Cluster mit Skimmer-Weiterleitung.
+Deren Port kann von der Vorgabe 7000 abweichen. Die direkten RBN-Relays
+telnet.reversebeacon.net auf Port 7000 (CW/RTTY) und 7001 (FT8) sind laut
+Betreiber für Cluster-Betreiber vorgesehen. Weitere Informationen unter
+https://www.reversebeacon.net/pages/Telnet+servers+30
+
+Die Tabelle zeigt den neuesten passenden Bericht je Empfänger. Unterstützt
+werden DX-de-Zeilen mit oder ohne Skimmer-Kennung -#, CW, RTTY, FT8 oder FT4 und einem
+dB-Wert. Alter zählt ab lokalem Eingang. UTC stammt aus dem Spot, falls vorhanden.
+SNR ist der Signal-Rausch-Abstand am Empfänger. Eine leere Tabelle kann auch
+am Serverfilter liegen. Es gibt keinen lokalen FT8-Decoder in dieser Version.
+
+Weitere Funktionen aus v0.6.1
+
 
 Die alte Web-Control-Brücke schließen, ZIP in einen neuen Ordner entpacken
 und Start.cmd öffnen. Für piHPSDR mit ZZMD ist kein neuer Pi-Patch nötig.

@@ -1,4 +1,4 @@
-# SAUBerry9 – Web-Control v0.6.10
+# SAUBerry9 – Web-Control v0.7.0
 
 **Browser-based remote control for Radioberry and piHPSDR**
 
@@ -42,7 +42,7 @@ Online location lookup sends selected callsigns and, in All Spots, listed sender
 
 ## Installation and Startup
 
-1. Download and extract the [Windows ZIP](https://raw.githubusercontent.com/OE9SAU/SAUBerry9/sauberry9-web-control-v0.6.10/web-control/v0.6.10/SAUBerry9-Web-Control-v0.6.10.zip).
+1. Download and extract the [Windows ZIP](https://raw.githubusercontent.com/OE9SAU/SAUBerry9/sauberry9-web-control-v0.7.0/web-control/v0.7.0/SAUBerry9-Web-Control-v0.7.0.zip).
 2. Run `Start.cmd`.
 3. Configure the Raspberry Pi IP address and CAT port.
 4. Enable the CAT connection.
@@ -103,6 +103,14 @@ Backward compatibility with the original 780-byte SB9W packet format is maintain
 
 ## Changelog
 
+### v0.7.0
+
+- Click **CALL** in the last five spots or **Alle Spots** to tune VFO A to the reported frequency. Enable CAT control and unlock the VFO first.
+- **Mode übernehmen** optionally follows the RBN mode independently of the DX Cluster setting. It defaults to off.
+- Click a **Skimmer** callsign to use it as the RBN filter without retuning.
+- The RBN menu bar keeps its connection indicator. All counters remain inside the menu.
+- Spectrum and waterfall settings are unchanged.
+
 ### v0.6.10
 
 
@@ -156,7 +164,7 @@ Backward compatibility with the original 780-byte SB9W packet format is maintain
 
 | | |
 |---|---|
-| Version | 0.6.10 |
+| Version | 0.7.0 |
 | Release date | December 31, 2026 |
 | Status | Development release |
 | Target platform | SAUBerry9 piHPSDR CW-Web-v05 |

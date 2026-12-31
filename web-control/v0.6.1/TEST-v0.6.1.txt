@@ -1,4 +1,0 @@
-Lokaler Test mit Chromium, CAT-Simulator, Telnet-Testserver und SB9X-Testdaten bestanden.
-Alle zwölf Betriebsarten, MODE-Wechsel über die Bereichsgrenze, Fallback bei abgelehntem ZZMD, DX-Filter, Spektrumanzeige, VFO-Sperre und Spot-Klick auf FT8 mit DIGU geprüft.
-Offline-Tests mit python test_v061.py ausführbar.
-Offen sind der Vergleich am realen Pi und der Test mit einem externen Cluster.

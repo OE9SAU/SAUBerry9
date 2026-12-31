@@ -1,7 +1,7 @@
 # SAUBerry9 – Radioberry-based SDR transceiver
 
 ![Case front draft](pics/SAUBerry_front_v1.1.png)
-By OE9SAU · Current software status: 26.12.2026
+By OE9SAU · Current software status: 31.12.2026
 
 SAUBerry9 is my own transceiver project based on [Radioberry by PA3GSB](https://github.com/pa3gsb/Radioberry-2.x), with a Raspberry Pi 4, touch display, hardware console, RF filters, ATU and PA measurement.
 
@@ -9,6 +9,7 @@ SAUBerry9 is my own transceiver project based on [Radioberry by PA3GSB](https://
 
 | Component | Current version / documentation |
 | --- | --- |
+| Web Control for Windows | [v0.7.0 – CAT, spectrum, DX Cluster and RBN](web-control/README.md) · [Download ZIP](https://raw.githubusercontent.com/OE9SAU/SAUBerry9/sauberry9-web-control-v0.7.0/web-control/v0.7.0/SAUBerry9-Web-Control-v0.7.0.zip) · [Release notes](https://github.com/OE9SAU/SAUBerry9/releases/tag/sauberry9-web-control-v0.7.0) |
 | Raspberry Pi / piHPSDR | [Installation and tested configuration](how-to-install/piHPSDR/current/README.md) |
 | piHPSDR ATU and PA | [ATU v0.2 / PA Measure v0.1 / Popup v0.4](how-to-install/piHPSDR/SAUBerry9-v0.4/README.md) |
 | AF control | [AF Gain in 1 dB steps](how-to-install/piHPSDR/SAUBerry9-AF-Gain-v0.1/README.md) |
