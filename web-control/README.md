@@ -1,4 +1,4 @@
-# SAUBerry9 – Web-Control v0.6.1
+# SAUBerry9 – Web-Control v0.6.10
 
 **Browser-based remote control for Radioberry and piHPSDR**
 
@@ -34,13 +34,15 @@ SAUBerry9 Web-Control provides a convenient browser-based interface for remotely
 
 ### Windows PC
 
-- Python 3
+- Python 3.10+
 - Modern web browser
 - Network connection to the Raspberry Pi
 
+Online location lookup sends selected callsigns and, in All Spots, listed senders to HamQTH. Disable Online-Standorte to use local data only. Telnet sends login callsigns in plain text.
+
 ## Installation and Startup
 
-1. Download the complete `Web-Control-v0.5.5` directory.
+1. Download and extract the [Windows ZIP](https://github.com/OE9SAU/SAUBerry9/releases/download/sauberry9-web-control-v0.6.10/SAUBerry9-Web-Control-v0.6.10.zip).
 2. Run `Start.cmd`.
 3. Configure the Raspberry Pi IP address and CAT port.
 4. Enable the CAT connection.
@@ -86,6 +88,8 @@ Backward compatibility with the original 780-byte SB9W packet format is maintain
 |---|---|
 | `SAUBerry9.html` | Graphical web interface |
 | `bridge.py` | TCP/CAT, UDP and HTTP bridge |
+| `locations.py` | RBN and HamQTH locator cache |
+| `dxcluster.py` | DX and RBN Telnet clients |
 | `Start.cmd` | Windows startup script |
 | `Anleitung.txt` | Detailed instructions |
 | `Pi-Spektrum.py` | piHPSDR spectrum extension |
@@ -98,6 +102,15 @@ Backward compatibility with the original 780-byte SB9W packet format is maintain
 **Important:** If your existing SAUBerry9 piHPSDR installation already supports SB9X, the Raspberry Pi patch scripts do not need to be executed again.
 
 ## Changelog
+
+### v0.6.10
+
+
+- RBN shows the distance and initial bearing from the transmitter to each skimmer. The HamQTH lookup now recognizes locators with or without a “Locator” label, including OE9SAU. Earlier empty cache entries are retried on demand.
+- Separate messages distinguish an unknown locator from a failed lookup. Audio, DX and RBN use blue checkboxes.
+- Since v0.6.1, DX and RBN have independent Telnet connections, collapsible settings and optional startup login. RBN supports callsign and mode filters, five recent spots and up to 100 entries in All Spots.
+
+
 
 ### v0.5.5
 
@@ -143,10 +156,10 @@ Backward compatibility with the original 780-byte SB9W packet format is maintain
 
 | | |
 |---|---|
-| Version | 0.5.5 |
-| Release date | December 27, 2026 |
-| Status | Field-tested development version |
-| Tested platform | SAUBerry9 piHPSDR CW-Web-v05 |
+| Version | 0.6.10 |
+| Release date | December 31, 2026 |
+| Status | Development release |
+| Target platform | SAUBerry9 piHPSDR CW-Web-v05 |
 
 ## Project Repository
 

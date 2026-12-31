@@ -1,0 +1,387 @@
+SAUBerry9 Web Control v0.6.10 für Windows
+
+DX-Cluster und Reverse Beacon Network verwenden unabhängige Telnet-Verbindungen.
+Alte Version schließen, ZIP in einen neuen Ordner entpacken und Start.cmd öffnen.
+Die bisherige DX-Adresse bleibt gespeichert. Die RBN-Adresse ist anfangs leer.
+Für ein Upgrade von der ersten RBN-Testversion bitte das beobachtete Rufzeichen
+einmal im neuen Menü eingeben.
+
+Neu in v0.6.10
+HamQTH erkennt auch Locator-Felder ohne das Wort „Locator“.
+Alte leere Cache-Einträge werden bei Bedarf neu abgefragt.
+Die RBN-Statuszeile unterscheidet fehlende Standorte von Verbindungsfehlern.
+Die Kontrollkästchen in Audio, DX und RBN sind einheitlich blau.
+
+Verbindungseinstellungen
+DX und RBN getrennt konfigurieren. Bei aktiver Verbindung zuerst trennen.
+Das Kontrollkästchen „Beim Start verbinden“ speichert beim Anklicken die
+Verbindungseinstellungen des jeweiligen Menüs. Ein gesetzter Haken startet beim nächsten Start der Brücke einen Verbindungsversuch und
+sendet das hinterlegte Login im Klartext. Vorgabe ist aus. Trennen beendet
+nur die laufende Sitzung. Für DX und RBN die Serverzeile zum Bearbeiten aufklappen.
+
+Mode gilt für Filter, Letzte 5 und Alle Spots. Alle zeigt jede empfangene
+Betriebsart. CW, RTTY, FT8 und FT4 filtern lokal, ohne den Server zu wechseln.
+Die Auswahl bleibt in SAUBerry9-RBN.json gespeichert. Der Gesamtzähler bleibt ungefiltert.
+Die Distanz wird direkt in km berechnet (Erdradius 6371 km).
+
+Filter CALL per Enter, Übernehmen oder Klick auf eine Spot-Zeile wechseln.
+Die letzten 2000 Meldungen werden beim Wechsel innerhalb des Spot-Alters
+erneut ausgewertet. Filter zeigt die neueste Meldung je Skimmer, fünf direkt
+und weitere beim Scrollen. Die letzten fünf ungefilterten Spots bleiben
+darunter sichtbar. Alle Spots zeigt bis zu 100 Meldungen, neueste zuerst.
+
+RBN-Standorte und Azimut
+Eigener Locator gilt für das Login-Rufzeichen (4 oder 6 Stellen).
+Online-Standorte ist standardmäßig aktiv. Bei aktiver RBN-Verbindung
+lädt die Brücke die Skimmerliste von www.reversebeacon.net/nodes/ und
+fragt das Filter-CALL (leer = Login) über www.hamqth.com ab, sofern kein
+manueller Locator vorliegt. Ein Klick auf eine Zeile wechselt das Filter-CALL.
+Rufzeichen mit Schrägstrich werden nicht automatisch abgefragt.
+Die öffentlichen Webseiten können unvollständig sein oder ihr Format ändern.
+Bei geöffneter Ansicht „Alle Spots“ werden auch die gelisteten Sender
+nacheinander bei HamQTH abgefragt, neueste zuerst. Bei vielen neuen Spots
+kann die Anzeige unvollständig bleiben. Ohne beide Locatoren bleibt ein Strich.
+Die Ansicht „Letzte 5“ verwendet bereits bekannte Standorte. Frühere manuelle Einträge bleiben
+erhalten. Eigener Locator hat Vorrang. Online-Standorte auf Nein schaltet
+weitere Abfragen aus. Zum Ändern zuerst trennen und danach speichern.
+Cache im Benutzerverzeichnis: SAUBerry9-Standorte.json. Skimmer werden
+nach einem Tag aktualisiert, gefundene Profile nach sieben Tagen.
+Zum Löschen die Brücke beenden und diese Cache-Datei entfernen.
+km und Az° gelten vom Sender zum Skimmer (Nord 0°, Ost 90°).
+Grundlage sind die Locator-Feldmitten. Unbekannte Werte erscheinen als –.
+Nach dem Verbinden klappt die Konfiguration ein. Zum Trennen oben auf
+die Serveradresse klicken und Trennen wählen.
+Die Webseite des RBN wird nicht nach früheren Meldungen durchsucht.
+
+1. Im DX-Cluster wie bisher deinen normalen Server eintragen und verbinden.
+2. Unter RBN einen separaten Telnet-Server mit Skimmer-Spots und dessen Port
+   eintragen. Das geht auch ohne laufenden DX-Cluster oder CAT.
+3. Login-Rufzeichen nach Vorgabe des Servers eintragen. Unter Filter CALL z. B.
+   OE9SAU oder OE9SAU/P eingeben. Leer übernimmt das Login. Gesucht wird
+   das genaue gemeldete Rufzeichen. Nur das Login wird unverschlüsselt gesendet.
+4. Spot-Alter (1–60 Minuten) einstellen, Speichern oder direkt Verbinden.
+   Bei „Nein“ startet RBN manuell. Trennen löscht die
+   laufende RBN-Liste. Die Einstellungen bleiben in SAUBerry9-RBN.json
+   im Benutzerverzeichnis erhalten. DX nutzt separat SAUBerry9-DX.json.
+
+Der RBN-Betreiber empfiehlt Endnutzern DX-Cluster mit Skimmer-Weiterleitung.
+Deren Port kann von der Vorgabe 7000 abweichen. Die direkten RBN-Relays
+telnet.reversebeacon.net auf Port 7000 (CW/RTTY) und 7001 (FT8) sind laut
+Betreiber für Cluster-Betreiber vorgesehen. Weitere Informationen unter
+https://www.reversebeacon.net/pages/Telnet+servers+30
+
+Die Tabelle zeigt den neuesten passenden Bericht je Empfänger. Unterstützt
+werden DX-de-Zeilen mit oder ohne Skimmer-Kennung -#, CW, RTTY, FT8 oder FT4 und einem
+dB-Wert. Alter zählt ab lokalem Eingang. UTC stammt aus dem Spot, falls vorhanden.
+SNR ist der Signal-Rausch-Abstand am Empfänger. Eine leere Tabelle kann auch
+am Serverfilter liegen. Es gibt keinen lokalen FT8-Decoder in dieser Version.
+
+Weitere Funktionen aus v0.6.1
+
+
+Die alte Web-Control-Brücke schließen, ZIP in einen neuen Ordner entpacken
+und Start.cmd öffnen. Für piHPSDR mit ZZMD ist kein neuer Pi-Patch nötig.
+
+MODE +/− und Anzeige folgen der piHPSDR-Reihenfolge
+LSB, USB, DSB, CWL, CWU, FMN, AM, DIGU, SPEC, DIGL, SAM, DRM.
+Die Speicher M1–M4 verwenden weiterhin die alten Kennungen für vorhandene
+Modi. Früher als LSB oder AM gespeicherte Sondermodi bitte neu speichern.
+Bei abgelehntem ZZMD nutzt die Brücke MD. LSB/… und AM/SAM sind dann
+mehrdeutig und der Speicherknopf ist bei diesen Anzeigen deaktiviert.
+Bei einer ausbleibenden CAT-Antwort kann die Verbindung abbrechen.
+
+DX-Cluster
+Die farbigen Häkchen filtern Spotliste und Spektrum gemeinsam. Im Menü
+kannst du zusätzlich nur das aktuelle Band oder die aktuelle Betriebsart
+anzeigen. Beide Filter setzen CAT-Empfang voraus. CW umfasst CWL und CWU.
+DIGL und DIGU fassen FT8, FT4, RTTY und DIGI zusammen, da das Funkgerät
+die externe Decodersoftware nicht kennt. Das Bandraster orientiert sich
+an Region 1. Es stellt keine Aussage über Sendeberechtigungen dar.
+
+Der Kommentar hat Vorrang. ~ markiert eine Schätzung anhand typischer
+Frequenzbereiche oder der SSB-Seitenbandkonvention. ? steht für unbekannt.
+Mit „Betriebsart beim Spot-Klick übernehmen“ wird auch eine geschätzte
+Betriebsart übernommen. CW bleibt bei CWL, wenn es aktiv ist, sonst CWU.
+Digitale Spots wählen DIGU. Unbekannte Spots ändern nur die Frequenz.
+Voraussetzung für die Abstimmung sind Steuerfreigabe und ein offener VFO.
+Die Übernahme ist anfangs ausgeschaltet. Die Häkchen werden automatisch
+in SAUBerry9-Config.json gespeichert. Server und Login bleiben separat.
+
+Bisherige Hinweise
+
+Bei bestehender v0.5.9 die alte Brücke schließen und das neue Paket
+in einen eigenen Ordner entpacken. Keine Änderung am Pi erforderlich.
+Die vorhandene Konfiguration wird übernommen.
+
+Im verbundenen Betrieb oben rechts auf das S-Meter klicken, um zwischen
+digitaler Balkenanzeige und analogem Zeiger zu wechseln. Die Ansicht
+bleibt auch nach einem Neustart erhalten. Dazu darf Steuerung aus bleiben.
+Beide Ansichten zeigen S-Wert und dBm. Ohne RX-Messwert erscheinen Striche.
+VFO B entfällt. RIT steht neben AF, RF und AGC. Die bisherige untere
+Statuszeile gibt mehr Platz für das Spektrum frei.
+
+Start
+ZIP vollständig entpacken. Python 3.10 oder neuer und Edge oder Chrome verwenden.
+Start.cmd per Einfacher Klick starten. Keine weiteren Python-Pakete nötig.
+Falls der Browser nicht öffnet, die angezeigte lokale Adresse kopieren.
+Nur ein Browserfenster verwenden. Die Brücke teilt eine CAT-Verbindung.
+In piHPSDR CAT TCP aktivieren, Port 19090 prüfen und im Empfang bleiben.
+Beim ersten Start private IPv4-Adresse des Raspberry Pi eintragen und Verbinden anklicken.
+Bei gespeicherten gültigen Einstellungen verbindet Web-Control beim nächsten Start automatisch.
+Die Einstellung „Steuerung“ wird gespeichert und nach erfolgreichem CAT-Verbindungsaufbau
+wiederhergestellt. Ohne gespeicherten Wert bleibt sie aus. Es werden beim Verbinden
+keine früheren CAT-Schreibbefehle erneut gesendet.
+Bei Verbindungsverlust wird alle ca. fünf Sekunden erneut verbunden. Trennen beendet auch die Wiederverbindungsversuche.
+Die Beispiel-IP ist ein Platzhalter. Nur im vertrauenswürdigen LAN nutzen.
+Keine Portweiterleitung ins Internet einrichten.
+
+Zuerst am Gerät drehen und die Anzeige vergleichen. FA und ZZMD werden
+etwa alle 350 ms abgefragt. Für Änderungen Steuerung aktivieren.
+VFO A per Mausrad oder Ziehen bedienen. BAND setzt VFO A auf eine
+vordefinierte Frequenz. MODE ändert die Betriebsart. STEP und LOCK
+gelten nur im Browser. Keine PTT- oder TX-Befehle.
+Im CAT-Betrieb sind nicht angebundene Funktionen deaktiviert.
+Bei Trennung erscheint Offline; Frequenz, Spektrum und Wasserfall zeigen keine künstlichen Daten.
+Zum Beenden den letzten Web-Control-Tab schließen. Nach kurzer Wartezeit
+werden die Brücke und davon gestartete Audio-Programme beendet.
+Die HTML-Datei nicht direkt öffnen, sondern Start.cmd verwenden.
+
+Neu in v0.5.9 · DX-Cluster und Empfangsanzeige
+
+1. DX-Cluster aufklappen. Hostname oder IPv4 ohne „telnet://“ eintragen.
+   Den Telnet-Port des Betreibers verwenden. 7300 ist nur ein Vorschlag.
+   Rufzeichen eintragen, z. B. OE9SAU. Für einen lokalen Datenfeed ohne Login
+   das Feld leer lassen. Spot-Alter zwischen 1 und 60 Minuten wählen.
+2. Speichern sichert die Werte in %USERPROFILE%\SAUBerry9-DX.json.
+   Verbinden speichert ebenfalls und öffnet die Verbindung. Beim Neustart
+   bleibt der Cluster getrennt. Das Rufzeichen wird beim Verbinden einmal
+   im Klartext gesendet. Nur vertrauenswürdige Server verwenden. Kein
+   Passwort, kein TLS, keine Chat- oder Spot-Sendefunktion. Unterstützt
+   werden Textzeilen wie „DX de OE9AAA: 14060.0 K1ABC CW“. Bei einem
+   Serverabbruch erneut Verbinden wählen. Trennen löscht die Spotliste.
+3. Das Menü zeigt bis zu 40 aktuelle Einträge. Das Alter zählt ab Empfang.
+   Bei laufendem RX1-Spektrum stehen Rufzeichen über der Spot-Frequenz.
+   Für dicht liegende Signale gibt es drei Zeilen. Passt ein Name nicht
+   mehr, bleibt die Liste verfügbar. Der Zoom bestimmt den sichtbaren Bereich.
+4. Zum Abstimmen CAT verbinden, Steuerung aktivieren und LOCK lösen.
+   Klick auf Rufzeichen oder Listeneintrag setzt VFO A genau auf die
+   gemeldete Frequenz. Die Betriebsart bleibt bei deaktivierter Übernahme gleich. Keine PTT.
+   Klick auf die große Frequenz öffnet die Direkteingabe. Beispiel
+   14,060 MHz oder 14060 kHz. Zulässig sind 100 kHz bis 60 MHz.
+5. Unter Wasserfall „Peak Hold“ aktivieren. Rosa zeigt Maxima seit
+   Aktivierung, Löschen oder Wechsel des Empfangsbereichs. Farben
+   Klassisch, Eis, Feuer und Graustufen. Die Auswahl wird gespeichert.
+6. Das RX1-S-Meter nutzt ZZSM0 mit 0,5 dB Auflösung. S9 entspricht
+   −73 dBm und eine S-Stufe 6 dB. Bei TX oder fehlender Messwertantwort
+   erscheint ein Strich. Anzeige hängt von der Kalibrierung des Pi ab.
+
+Für ein bereits funktionierendes v0.5.8-Spektrum ist kein neuer Pi-Patch
+nötig. Der beiliegende ältere Pi-Patch erzeugt SB9W. Ein vorhandener
+SB9X-Sender soll unverändert bleiben. Die Brücke unterstützt beide Formate.
+
+Regler im CAT-Betrieb
+Mausrad oder senkrecht ziehen. Einfacher Klick entspricht dem Druck auf den Regler.
+AF (ZZAX) – −40 bis 0 dB. Einfacher Klick auf Minimum und zurück.
+RF (RA) – −12 bis +48 dB. Einfacher Klick reduziert um 12 dB und stellt wieder her.
+AGC (ZZAR) – −20 bis +120 dB. Einfacher Klick schaltet ZZGT zyklisch durch
+OFF, LONG, SLOW, MEDIUM und FAST.
+RIT (ZZRF, ZZRT) – 10-Hz-Schritte. Einfacher Klick löscht die Ablage und schaltet RIT aus.
+FILTER +/− (ZZFI) wechselt den Filterindex 0–11. Breite und Reihenfolge
+hängen von der Betriebsart und den Filtereinstellungen des Pi ab.
+Voraussetzung ist die SAUBerry9-Version mit ZZAX und korrigiertem RA.
+Bei unbekannten Antworten werden einzelne Regler deaktiviert. Wenn eine
+Antwort ganz ausbleibt, trennt die Brücke nach einem Timeout.
+Mit anderen CAT-Clients auf einen freien Verbindungsplatz achten.
+
+Die Filteranzeige verwendet ZZFH minus ZZFL in Hz. Bei fehlenden
+CAT-Grenzen steht # vor der Filternummer. Der Pi benötigt dafür keinen Patch.
+
+RX1-Wasserfall · v0.5.6
+
+Bei funktionierendem piHPSDR mit SB9X (v0.5) ist KEIN Pi-Patch,
+kein Neubau und keine Änderung am Autostart nötig. Die nachfolgenden
+Pi-Schritte sind ausschließlich die historische v0.4-Anleitung
+für ältere, noch nicht gepatchte Testkopien.
+
+1. Windows vorbereiten
+Start.cmd ausführen und „Wasserfall“ aufklappen. Aktiv und
+„CAT-Rechner automatisch“ eingeschaltet lassen. UDP 19091 und 15 Bilder/s
+sind die Startwerte. Übernehmen speichert. Im Menü SAUBerry9 Einstellungen als Pi-IP die Adresse
+des SAUBerry eintragen. Im privaten Windows-Netz eingehendes UDP auf
+dem gewählten Port nur von der Pi-IP erlauben. Kein Audio erforderlich.
+
+2. Quellen auf dem Pi finden
+Pi-Spektrum.py aus diesem Paket in den persönlichen Ordner des Pi kopieren.
+Im Terminal ausführen:
+find "$HOME" -type f -name rx_panadapter.c 2>/dev/null
+
+Die funktionierende piHPSDR-Quelle mit rigctl.c und rx_panadapter.c
+verwenden. Bei .../src/rx_panadapter.c ist der Projektordner eine Ebene
+über src. Die Basis DL1YCF 77bb7f022 mit SAUBerry-Erweiterungen ist
+vorgesehen. Bei mehreren Treffern erst den aktiven Quellstand klären.
+
+3. Testkopie anlegen und bauen
+Im Beispiel die erste Zeile an den tatsächlichen Projektordner anpassen.
+piHPSDR beenden. Den gesamten folgenden Block im selben Terminal ausführen.
+
+quelle="$HOME/pihpsdr-cw-v02-test"
+ziel="$HOME/pihpsdr-web-v04"
+test -d "$quelle" && test ! -e "$ziel" &&
+cp -a "$quelle" "$ziel" &&
+cd "$ziel" &&
+python3 "$HOME/Pi-Spektrum.py" --check &&
+python3 "$HOME/Pi-Spektrum.py" &&
+make -j2
+
+Vorhandene Buildoptionen beibehalten. Bei Fehler anhalten. Falls der
+Zielordner schon existiert, einen neuen Ordnernamen wählen. --check
+prüft die Einfügestellen ohne Änderungen. Das Skript sichert beide
+Quelldateien als *.c.v04-original und erkennt den alten festen Patch
+nur mit passender v02-Sicherung und unveränderter gepatchter Datei.
+Keine IP als Argument angeben. Autostart und Original bleiben unverändert.
+
+4. Live testen
+Nach erfolgreichem Build die neue Binärdatei aus der Testkopie mit den
+gewohnten Parametern starten. Keine zweite Instanz starten. RX1-Panadapter
+sichtbar lassen und CAT TCP einschalten. Spektrum-Test.cmd vorher schließen.
+Im Menü SAUBerry9 Einstellungen Verbinden klicken. Steuerung darf ausgeschaltet bleiben.
+Die Zeile „Wasserfall“ zeigt das Ziel. Die einstellbaren 1–30 Bilder/s
+sind Obergrenzen. Die Pi-Anzeige und die Netzverbindung begrenzen die Rate.
+Nach 1,2 Sekunden ohne Pakete verschwindet das alte Bild.
+
+5. Ziel wechseln
+Trennen, „CAT-Rechner automatisch“ abwählen, private IPv4-Adresse
+(z. B. 192.168.1.235), UDP-Port (1024–65535) und Rate eintragen.
+Übernehmen und erneut Verbinden. Bei einem anderen Zielrechner braucht
+dieser einen passenden UDP-Empfänger. Der lokale Browser bekommt dann
+kein Bild. Für einen Laptop am einfachsten Automatik verwenden.
+Zum Abschalten vor dem Verbinden den Haken bei Aktiv entfernen.
+
+6. Diagnose und Rückbau
+„Pi-Patch v0.4 prüfen“ bedeutet, dass die CAT-Erweiterung nicht bestätigt
+wurde. Prüfen, ob die neue Binärdatei läuft. „RX1 bereits belegt“ bedeutet,
+dass ein anderer Client verbunden ist. Bei „kein Signal“ Ziel, Port,
+Firewall und sichtbaren RX1-Panadapter prüfen. Der separate Netzwerktest
+verwendet immer UDP 19091 und künstliche Daten.
+CAT ZZQ4 steuert eine RX1-Verbindung. Übertragung im Klartext nur im
+vertrauenswürdigen LAN verwenden. Die Brücke erneuert etwa alle 1,5 s.
+Trennen beendet den Stream. Bei ausbleibender Erneuerung stoppt er
+nach 5 s, auch wenn der Browser im Hintergrund angehalten wird.
+
+Zurück zur vorherigen Version durch Beenden der Testversion und Start
+des Originals. Zum Entfernen der v0.4-Erweiterung in der Testkopie:
+python3 "$HOME/Pi-Spektrum.py" --remove && make -j2
+Ein vorher vorhandener fester Stream wird dabei nicht reaktiviert.
+
+Prüfstand: CAT-Simulator und UDP-Sender mit Testwerten in Chromium.
+Vollständiger Pi-Build, Windows und Funkhardware sind noch nicht verifiziert.
+
+Frontplatte und F-Tasten · v0.2
+Die vier kleinen Regler lassen sich einzeln anklicken. Zum Drehen ziehen
+oder das Mausrad benutzen. Der große VFO ist ein reiner Drehgeber.
+ATU ist im Web-Control ausgegraut. Power/Shutdown und ANT2 sind deaktiviert.
+F1–F3 behalten ihre bisherige CAT-Funktion; die I²C-Anbindung ist noch offen.
+Das bestehende Arduino-Filterinterface
+und seine Ausgänge werden nicht verändert.
+
+Für F1–F3 die Datei Pi-Tasten.py nach /home/pi kopieren. In der separaten
+piHPSDR-Quellkopie aus der Spektrumanleitung vor make ausführen:
+python3 /home/pi/Pi-Tasten.py
+make -j2
+
+Der Tastenpatch ist unabhängig vom Spektrumpatch. Wenn die Kopie schon
+existiert, direkt in ihr arbeiten. Die neue Testversion neu starten und
+im Browser neu verbinden. Für Schreibzugriffe Steuerung anhaken.
+Ohne Tastenpatch bleiben F1 bis F3 im CAT-Betrieb deaktiviert.
+Zum Entfernen im selben Ordner python3 /home/pi/Pi-Tasten.py --remove
+ausführen und neu bauen.
+
+Die neuen Befehle gelten ausschließlich für das gepatchte piHPSDR.
+F1 lesen ZZQ1; einschalten ZZQ11; ausschalten ZZQ10;
+F2 lesen ZZQ2; einschalten ZZQ21; ausschalten ZZQ20;
+F3 lesen ZZQ3; einschalten ZZQ31; ausschalten ZZQ30;
+ZZQ0; liefert die gemeinsame Maske als Dezimalziffer 0 bis 7.
+Die drei Zustände leben im Pi-Prozess und starten nach dessen Neustart
+ausgeschaltet. Die LEDs zeigen den zurückgelesenen Softwarezustand.
+Es gibt noch keine Rückmeldung von elektrischen Ausgängen.
+
+Optionaler Konsolentest ohne Hardwareausgabe
+Konsole-Test.py nach /home/pi kopieren. In einer eigenen Kopie des Ordners
+Radioberry_Console/Software/Application_v2.4.7 mit rbc_comm.c, button.c
+und button.h diese Befehle ausführen:
+python3 /home/pi/Konsole-Test.py
+gcc -Wall -pthread rbc_comm.c button.c -o rbc_webtest
+./rbc_webtest --f-test
+
+Der separate Testprozess verwendet einen freien CAT-Platz auf localhost
+TCP 19090. Er öffnet keine serielle Schnittstelle. Der reguläre
+Konsolendienst kann weiterlaufen. Beenden mit Strg+C. Rückbau des Quellcodes
+mit python3 /home/pi/Konsole-Test.py --remove.
+Bei aktivem F1 und F3 erscheint F1=1 F2=0 F3=1 | 0x05.
+Bit 0 bis 2 sind logische Bits für F1 bis F3. Die physische Zuordnung zum
+späteren Schieberegister ist offen. Der Testmodus schreibt keine GPIOs.
+
+RX grün, TX rot. Die Anzeige liest IF; aus piHPSDR. Bei fehlender oder
+ungültiger Rückmeldung bleiben beide dunkel. Kurze TX-Impulse zwischen
+Abfragen können unbemerkt bleiben. Offline bleiben beide LEDs dunkel.
+
+RIT, Speicher und RX-DSP
+Ein Klick auf RIT/CLR setzt den Regler auf 12 Uhr und die Ablage auf 0 Hz.
+Im CAT-Betrieb wird RIT dabei deaktiviert. Externe Änderungen der Ablage
+werden über die Reglerstellung angezeigt.
+
+M1 bis M4 speichern Frequenz und Betriebsart von VFO A. Mit dem Pfeil ↓
+neben einem Platz speichern. Zum Abruf die große Speichertaste anklicken.
+Vor dem Überschreiben erscheint eine Rückfrage. LOCK blockiert den Abruf.
+Im CAT-Betrieb erfordert der Abruf die Freigabe Steuerung.
+Die lokale Windows-Datei liegt unter %USERPROFILE%\SAUBerry9-Memory.json.
+Die Speicherplätze werden nur bei einer echten CAT-Verbindung benutzt.
+Für den Abruf von DSB, SPEC, SAM und DRM ist ZZMD erforderlich.
+Die Speicher bleiben unabhängig von den internen piHPSDR-Speichern.
+
+Die rechten DSP-Tasten steuern im CAT-Betrieb RX1. NB und NR wechseln zwischen Aus,
+Stufe 1 und Stufe 2. ANF schaltet den automatischen Notchfilter über NT.
+Dafür ist kein zusätzlicher Pi-Patch erforderlich.
+
+Konfiguration unter Windows
+Start.cmd öffnen. Im Menü SAUBerry9 Einstellungen Pi-IP und CAT-Port
+eintragen und Speichern anklicken. Verbinden und Steuerung sind ebenfalls dort.
+Die Datei %USERPROFILE%\SAUBerry9-Config.json wird automatisch angelegt.
+Beim Verlassen der Eingabefelder, beim Verbinden sowie beim Wechsel der
+Schrittweite und Spektrumansicht werden die Einstellungen ebenfalls gespeichert.
+Beim nächsten Start werden IP, Port, stepHz und expanded wiederhergestellt.
+Zielwahl, Aktivierung, UDP-Port, Bildrate, Auto-Level, Min/Max dB,
+Waterfall Speed, Zoom und Auto-Center werden automatisch gespeichert.
+Auch das Zoomen per Mausrad wird gespeichert. Die UDP-Einstellungen können
+bei getrenntem CAT geändert werden. Anzeigeoptionen sind auch während
+der Verbindung einstellbar. Alte Konfigurationsdateien bleiben kompatibel.
+Bei gültiger Pi-IP wird automatisch verbunden; anschließend wird die
+gespeicherte Steuerungsfreigabe (controlEnabled) übernommen.
+Die Frontplatte und das erweiterte Spektrum skalieren dynamisch zur
+Desktop-Fensterbreite und -höhe. Sehr kleine Fenster können scrollen.
+Auch die Menüleiste skaliert moderat; alle Menüs haben dieselbe
+Buttonhöhe wie die übrigen Bedienelemente.
+Trennen stoppt alle Wiederverbindungsversuche bis zum nächsten Verbinden
+oder Neustart. Für den separaten Test siehe Spektrum-Test.txt.
+
+Audio-Einstellungen · v0.5.8
+Oben im Menü Audio-Einstellungen einen absoluten Windows-Programmpfad
+(EXE, BAT, CMD oder LNK) eingeben oder über Durchsuchen auswählen.
+Speichern übernimmt den Pfad und die Checkbox „Beim Programmstart öffnen“.
+Die Checkbox wird ebenfalls direkt gespeichert. „Interface öffnen“ speichert
+und startet die ausgewählte lokale Datei. Die Windows-Dateiauswahl kann
+unabhängig von der CAT-Verbindung verwendet werden.
+Ist Autostart aktiviert, startet das Programm einmal pro Start der
+Python-Brücke, nicht erneut beim Browser-Reload. Fehler beim Öffnen
+unterbrechen CAT nicht. Pfad und Autostart stehen in SAUBerry9-Config.json
+(interfacePath, interfaceAuto). Kein Pi-Patch erforderlich.
+Die Menüleiste bleibt einzeilig. Zoom und Auto-Center befinden sich oben
+im Menü Wasserfall. Die CAT-Felder liegen in SAUBerry9 Einstellungen.
+Beim Schließen des letzten Web-Control-Tabs wartet die Brücke ca. 6 Sekunden
+nach dem Verbindungsabbruch und beendet sich. Ein schneller Seiten-Reload
+verhindert das Beenden; offene weitere Tabs halten die Brücke aktiv.
+Nur Programme, die Web-Control selbst gestartet hat, werden geschlossen.
+Der Windows-Programmstarter verfolgt die gestarteten Kindprozesse in einem
+Job: zunächst wird reguläres Schließen angefordert, verbleibende Prozesse
+werden nach bis zu 3 Sekunden beendet. Bereits extern laufende Programme
+werden nicht beendet. Start.cmd schließt bei normalem Ende automatisch.
