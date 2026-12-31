@@ -42,7 +42,7 @@ Online location lookup sends selected callsigns and, in All Spots, listed sender
 
 ## Installation and Startup
 
-1. Download and extract the [Windows ZIP](https://github.com/OE9SAU/SAUBerry9/releases/download/sauberry9-web-control-v0.6.10/SAUBerry9-Web-Control-v0.6.10.zip).
+1. Download and extract the [Windows ZIP](https://raw.githubusercontent.com/OE9SAU/SAUBerry9/sauberry9-web-control-v0.6.10/web-control/v0.6.10/SAUBerry9-Web-Control-v0.6.10.zip).
 2. Run `Start.cmd`.
 3. Configure the Raspberry Pi IP address and CAT port.
 4. Enable the CAT connection.
